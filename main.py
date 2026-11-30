@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import argparse
+import sys
+
+# Garante importação do pacote em src/ sem exigir instalação editável
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from metasearch.config import Settings
+from metasearch.connectors import CONECTORES_DISPONIVEIS
+from metasearch.loaders import (
+    carregar_domain_profile,
+    carregar_keywords_txt,
+    carregar_oai_endpoints_txt,
+)
+from metasearch.pipeline import executar_pipeline
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Motor Federado de Busca Acadêmica (APIs abertas + entrada .txt)"
+    )
+    parser.add_argument(
+        "--keywords",
+        type=Path,
+        default=Path("data/keywords.example.txt"),
+        help="Caminho para o arquivo .txt com palavras-chave/queries.",
+    )
+    parser.add_argument(
+        "--oai-file",
+        type=Path,
+        default=Path("data/oai_endpoints.example.txt"),
+        help="Caminho opcional para arquivo .txt com endpoints OAI-PMH.",
+    )
+    parser.add_argument(
+        "--no-oai",
+        action="store_true",
+        help="Desativa a colheita paralela de repositórios OAI-PMH.",
+    )
+    parser.add_argument(
+        "--profile",
+        type=Path,
+        default=None,
+        help="Caminho opcional (reservado) para perfil temático/prosopográfico JSON.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="output",
+        help="Diretório de saída para SQLite, CSV, Excel e log.",
+    )
+    parser.add_argument(
+        "--apis",
+        nargs="+",
+        choices=list(CONECTORES_DISPONIVEIS.keys()),
+        default=None,
+        help="Subconjunto opcional de conectores a executar.",
+    )
+    parser.add_argument(
+        "--min-score",
+        type=float,
+        default=None,
+        help="Score mínimo BM25 para aprovar registros (padrão: 0.0 no modo genérico).",
+    )
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    queries = carregar_keywords_txt(args.keywords)
+    profile = carregar_domain_profile(args.profile)
+    oai_endpoints = [] if args.no_oai else carregar_oai_endpoints_txt(args.oai_file)
+
+    score_min = args.min_score if args.min_score is not None else profile.score_minimo_recomendado
+    settings = Settings.from_env(output_dir=args.output_dir, score_minimo=score_min)
+
+    try:
+        df = executar_pipeline(
+            queries=queries,
+            settings=settings,
+            profile=profile,
+            oai_endpoints=oai_endpoints,
+            apis_selecionadas=args.apis,
+        )
+        print(f"\n[SUCESSO] Busca concluída! Total de registros únicos: {len(df)}")
+        print(f"Arquivos gerados em: {settings.output_dir.resolve()}")
+        return 0
+    except KeyboardInterrupt:
+        print("\n[INTERRUPÇÃO] Execução pausada. Progresso salvo no checkpoint SQLite.")
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

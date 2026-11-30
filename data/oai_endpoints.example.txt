@@ -1,0 +1,8 @@
+# ==============================================================================
+# LISTA CONFIGURÁVEL DE REPOSITÓRIOS OAI-PMH (100% GRATUITOS / SEM CHAVE)
+# Formato: CODIGO_IDENTIFICADOR | URL_ENDPOINT_OAI
+# Adicione aqui repositórios DSpace/OJS de universidades brasileiras de interesse.
+# ==============================================================================
+
+RBI_UNICAMP | https://periodicos.sbu.unicamp.br/ojs/index.php/rbi/oai
+REPOSITORIO_IPEA | https://repositorio.ipea.gov.br/oai/request

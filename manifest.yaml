@@ -1,0 +1,40 @@
+project:
+  name: academic-metasearch-engine
+  version: "1.0.0"
+  track: "Trilha de Inovação / Pesquisa"
+  description: >
+    Motor federado de busca acadêmica multi-base (APIs abertas e OAI-PMH),
+    agnóstico de tema, com entrada externa via arquivo .txt e espaço reservado
+    para perfis/prosopografias de domínio.
+
+execution:
+  entrypoint: "main.py"
+  python_min_version: "3.11"
+  default_inputs:
+    keywords_file: "data/keywords.example.txt"
+    oai_endpoints_file: "data/oai_endpoints.example.txt"
+  outputs:
+    sqlite_checkpoint: "output/checkpoint_busca.db"
+    csv_export: "output/resultados_busca.csv"
+    excel_export: "output/resultados_busca.xlsx"
+    audit_log: "output/auditoria_apis.log"
+
+connectors:
+  policy: "open-and-free-only"
+  no_key_required:
+    - "crossref"
+    - "oasisbr_ibict"
+    - "scielo"
+    - "oai_pmh"
+  optional_free_key:
+    - "openalex"
+    - "semantic_scholar"
+  excluded_commercial_or_agreement:
+    - "serpapi_google_scholar"
+    - "scopus"
+    - "core"
+
+quality:
+  test_runner: "pytest"
+  test_directory: "tests/"
+  network_in_tests: false

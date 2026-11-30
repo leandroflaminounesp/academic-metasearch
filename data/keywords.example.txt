@@ -1,0 +1,11 @@
+# ==============================================================================
+# ARQUIVO DE ENTRADA DE PALAVRAS-CHAVE (EXEMPLO GENÉRICO)
+# Formato aceito:
+#   1) query simples ou booleana por linha
+#   2) EIXO_TEMATICO | query booleana
+# Linhas vazias e linhas iniciadas com '#' são ignoradas.
+# ==============================================================================
+
+CIENCIA_ABERTA | "open science" AND "reproducibility"
+IA_EDUCACAO | "artificial intelligence" AND "higher education"
+REPOSITORIOS_DIGITAIS | "repositório institucional" OR "acesso aberto"
