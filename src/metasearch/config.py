@@ -17,7 +17,7 @@ class Settings:
     max_workers: int = 8
     csv_flush_interval: int = 10
     score_minimo: float = 0.0
-    timeout_padrao: Tuple[int, int] = (4, 12)
+    timeout_padrao: Tuple[int, int] = (5, 25)
     timeout_oai: Tuple[int, int] = (3, 5)
 
     delays: Dict[str, float] = field(
