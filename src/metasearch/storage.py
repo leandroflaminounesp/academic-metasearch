@@ -69,32 +69,63 @@ def salvar_checkpoint_query(
             t_norm = re.sub(r"\W+", "", reg.get("Titulo", "").lower())
             if not t_norm:
                 continue
-            cursor.execute("""
-                INSERT OR IGNORE INTO trabalhos_coletados (
-                    titulo_norm, id_registro, fonte_api, perfil_dominio,
-                    clusters_detectados, autores_perfil, projetos_perfil,
-                    tokens_capturados, score_confianca, titulo, autores,
-                    veiculo_repositorio, ano, url, query_origem
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                t_norm,
-                reg.get("ID_Registro", ""),
-                reg.get("Fonte_API", ""),
-                reg.get("Perfil_Dominio", ""),
-                reg.get("Clusters_Detectados", ""),
-                reg.get("Autores_Perfil", ""),
-                reg.get("Projetos_Perfil", ""),
-                reg.get("Tokens_Capturados", ""),
-                float(reg.get("Score_Confianca", 0.0)),
-                reg.get("Titulo", ""),
-                reg.get("Autores", ""),
-                reg.get("Veiculo_Repositorio", ""),
-                str(reg.get("Ano", "")),
-                reg.get("URL", ""),
-                query,
-            ))
-            if cursor.rowcount > 0:
+            novo_score = float(reg.get("Score_Confianca", 0.0))
+            cursor.execute(
+                "SELECT score_confianca FROM trabalhos_coletados WHERE titulo_norm = ?",
+                (t_norm,),
+            )
+            existente = cursor.fetchone()
+            if existente is None:
+                cursor.execute("""
+                    INSERT INTO trabalhos_coletados (
+                        titulo_norm, id_registro, fonte_api, perfil_dominio,
+                        clusters_detectados, autores_perfil, projetos_perfil,
+                        tokens_capturados, score_confianca, titulo, autores,
+                        veiculo_repositorio, ano, url, query_origem
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    t_norm,
+                    reg.get("ID_Registro", ""),
+                    reg.get("Fonte_API", ""),
+                    reg.get("Perfil_Dominio", ""),
+                    reg.get("Clusters_Detectados", ""),
+                    reg.get("Autores_Perfil", ""),
+                    reg.get("Projetos_Perfil", ""),
+                    reg.get("Tokens_Capturados", ""),
+                    novo_score,
+                    reg.get("Titulo", ""),
+                    reg.get("Autores", ""),
+                    reg.get("Veiculo_Repositorio", ""),
+                    str(reg.get("Ano", "")),
+                    reg.get("URL", ""),
+                    query,
+                ))
                 novos += 1
+            elif novo_score > float(existente[0] or 0.0):
+                cursor.execute("""
+                    UPDATE trabalhos_coletados SET
+                        id_registro = ?, fonte_api = ?, perfil_dominio = ?,
+                        clusters_detectados = ?, autores_perfil = ?, projetos_perfil = ?,
+                        tokens_capturados = ?, score_confianca = ?, titulo = ?, autores = ?,
+                        veiculo_repositorio = ?, ano = ?, url = ?, query_origem = ?
+                    WHERE titulo_norm = ?
+                """, (
+                    reg.get("ID_Registro", ""),
+                    reg.get("Fonte_API", ""),
+                    reg.get("Perfil_Dominio", ""),
+                    reg.get("Clusters_Detectados", ""),
+                    reg.get("Autores_Perfil", ""),
+                    reg.get("Projetos_Perfil", ""),
+                    reg.get("Tokens_Capturados", ""),
+                    novo_score,
+                    reg.get("Titulo", ""),
+                    reg.get("Autores", ""),
+                    reg.get("Veiculo_Repositorio", ""),
+                    str(reg.get("Ano", "")),
+                    reg.get("URL", ""),
+                    query,
+                    t_norm,
+                ))
 
         cursor.execute("""
             INSERT OR REPLACE INTO queries_processadas (query, processado_em, qtd_novos_registros)
@@ -144,5 +175,5 @@ def exportar_resultados(df: pd.DataFrame, csv_path: Path, excel_path: Path) -> N
     df.to_csv(csv_path, index=False, encoding="utf-8-sig")
     try:
         df.to_excel(excel_path, index=False)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[AVISO] Não foi possível gerar o arquivo Excel ({excel_path}): {exc}")

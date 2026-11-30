@@ -3,7 +3,7 @@ import re
 import time
 
 from metasearch.config import Settings
-from metasearch.loaders import DomainProfile
+from metasearch.loaders import DomainProfile, limpar_query_para_busca_livre
 from metasearch.resilience import ResilienceManager, requisicao_resiliente
 from metasearch.scoring import avaliar_e_formatar_registro
 
@@ -25,7 +25,8 @@ def consultar_crossref(
     resultados: List[Dict[str, Any]] = []
     t0 = time.time()
     url = "https://api.crossref.org/works"
-    params: Dict[str, Any] = {"query": query, "rows": rows}
+    query_livre = limpar_query_para_busca_livre(query) or query
+    params: Dict[str, Any] = {"query": query_livre, "rows": rows}
     if settings.academic_email:
         params["mailto"] = settings.academic_email
 

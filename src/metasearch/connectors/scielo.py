@@ -1,4 +1,5 @@
 from typing import Any, Dict, List
+import re
 import time
 
 from metasearch.config import Settings
@@ -41,7 +42,8 @@ def consultar_scielo(
                 local = revistas[0] if isinstance(revistas, list) and revistas else str(revistas)
                 ano = (doc.get("da") or "")[:4]
                 pid = doc.get("id") or ""
-                pid_clean = pid.replace("art-", "").split("-")[0] if "S" in pid else pid
+                pid_clean = re.sub(r"^art-", "", pid).strip()
+                pid_clean = re.sub(r"-[a-z]{2,3}$", "", pid_clean)
                 link = f"https://www.scielo.br/j/scielo.php?script=sci_arttext&pid={pid_clean}" if pid_clean else ""
                 resultados.extend(
                     avaliar_e_formatar_registro(

@@ -60,7 +60,7 @@ class Settings:
         score_minimo: float | None = None,
     ) -> "Settings":
         load_dotenv()
-        env_workers = int(os.getenv("MAX_WORKERS_PARALELOS", "8"))
+        env_workers = int(os.getenv("MAX_WORKERS_PARALELOS") or "8")
         return cls(
             academic_email=os.getenv("ACADEMIC_EMAIL", "").strip(),
             openalex_api_key=os.getenv("OPENALEX_API_KEY", "").strip(),

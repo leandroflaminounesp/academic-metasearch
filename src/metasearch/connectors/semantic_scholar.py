@@ -2,7 +2,7 @@ from typing import Any, Dict, List
 import time
 
 from metasearch.config import Settings
-from metasearch.loaders import DomainProfile
+from metasearch.loaders import DomainProfile, limpar_query_para_busca_livre
 from metasearch.resilience import ResilienceManager, requisicao_resiliente
 from metasearch.scoring import avaliar_e_formatar_registro
 
@@ -25,7 +25,7 @@ def consultar_semantic_scholar(
     t0 = time.time()
     url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params = {
-        "query": query,
+        "query": limpar_query_para_busca_livre(query) or query,
         "limit": limit,
         "fields": "title,abstract,authors,year,venue,url,externalIds",
     }

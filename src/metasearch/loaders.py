@@ -148,18 +148,32 @@ def gerar_modelo_keywords_txt(destino: Path, sobrescrever: bool = False) -> Path
     return destino
 
 
+def _remover_clausulas_not(query: str) -> str:
+    """Remove termos precedidos pelo operador booleano NOT."""
+    return re.sub(r'\bNOT\s+(?:"[^"]+"|\([^)]+\)|[\w\-]+)', " ", query, flags=re.IGNORECASE)
+
+
+def limpar_query_para_busca_livre(query: str) -> str:
+    """Adapta queries booleanas para APIs de texto livre (ex.: Crossref, Semantic Scholar)."""
+    sem_not = _remover_clausulas_not(query)
+    sem_ops = re.sub(r"\b(?:AND|OR)\b", " ", sem_not)
+    sem_parens = re.sub(r"[()]+", " ", sem_ops)
+    return re.sub(r"\s+", " ", sem_parens).strip()
+
+
 def extrair_termos_de_query(query: str) -> List[str]:
-    """Extrai frases entre aspas e palavras relevantes removendo operadores booleanos."""
+    """Extrai frases entre aspas e palavras positivas relevantes removendo operadores e NOT."""
     termos: List[str] = []
     vistos: Set[str] = set()
+    query_positiva = _remover_clausulas_not(query)
 
-    for frase in re.findall(r'"([^"]+)"', query):
+    for frase in re.findall(r'"([^"]+)"', query_positiva):
         limpa = frase.strip()
         if limpa and limpa.lower() not in vistos:
             vistos.add(limpa.lower())
             termos.append(limpa)
 
-    sem_aspas = re.sub(r'"[^"]+"', " ", query)
+    sem_aspas = re.sub(r'"[^"]+"', " ", query_positiva)
     for token in re.findall(r"[\w\-]{2,}", sem_aspas):
         if token.upper() in OPERADORES_BOOLEANOS:
             continue
@@ -170,6 +184,13 @@ def extrair_termos_de_query(query: str) -> List[str]:
     return termos
 
 
+def _ler_texto_seguro(caminho: Path) -> str:
+    try:
+        return caminho.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return caminho.read_text(encoding="cp1252")
+
+
 def carregar_keywords_txt(caminho: Path) -> List[QueryItem]:
     """Carrega queries de um arquivo .txt externo, ignorando comentários e duplicatas."""
     if not caminho.exists():
@@ -178,7 +199,7 @@ def carregar_keywords_txt(caminho: Path) -> List[QueryItem]:
     bateria: List[QueryItem] = []
     queries_vistas: Set[str] = set()
 
-    for idx, linha_raw in enumerate(caminho.read_text(encoding="utf-8").splitlines(), start=1):
+    for idx, linha_raw in enumerate(_ler_texto_seguro(caminho).splitlines(), start=1):
         linha = linha_raw.strip()
         if not linha or linha.startswith("#"):
             continue
@@ -210,7 +231,7 @@ def carregar_oai_endpoints_txt(caminho: Optional[Path]) -> List[OaiEndpoint]:
         return []
 
     endpoints: List[OaiEndpoint] = []
-    for linha_raw in caminho.read_text(encoding="utf-8").splitlines():
+    for linha_raw in _ler_texto_seguro(caminho).splitlines():
         linha = linha_raw.strip()
         if not linha or linha.startswith("#"):
             continue
@@ -229,7 +250,7 @@ def carregar_domain_profile(caminho: Optional[Path]) -> DomainProfile:
     if not caminho.exists():
         raise FileNotFoundError(f"Arquivo de perfil de domínio não encontrado: {caminho}")
 
-    dados = json.loads(caminho.read_text(encoding="utf-8"))
+    dados = json.loads(_ler_texto_seguro(caminho))
     return DomainProfile(
         nome=dados.get("nome", caminho.stem),
         autores_rede=dados.get("autores_rede", {}),

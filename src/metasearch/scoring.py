@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 import hashlib
 import re
 

@@ -63,12 +63,14 @@ class ResilienceManager:
         return self._lock_console
 
     def respeitar_rate_limit(self, nome_api: str, delay_minimo: float) -> None:
-        agora = time.monotonic()
-        ultimo = self._ultimo_disparo.get(nome_api, 0.0)
-        decorrido = agora - ultimo
-        if decorrido < delay_minimo:
-            time.sleep(delay_minimo - decorrido)
-        self._ultimo_disparo[nome_api] = time.monotonic()
+        with self._lock_global:
+            agora = time.monotonic()
+            ultimo = self._ultimo_disparo.get(nome_api, 0.0)
+            espera = max(0.0, delay_minimo - (agora - ultimo))
+        if espera > 0:
+            time.sleep(espera)
+        with self._lock_global:
+            self._ultimo_disparo[nome_api] = time.monotonic()
 
     def registrar_resultado_api(self, nome_api: str, status_http: Any, info_texto: str) -> None:
         info_low = (info_texto or "").lower()
@@ -77,7 +79,12 @@ class ResilienceManager:
         except (ValueError, TypeError):
             codigo_num = None
 
-        if codigo_num == 202 and ("not a bot" in info_low or "anubis" in info_low or "<!doctype html>" in info_low):
+        if codigo_num in (200, 202) and (
+            "not a bot" in info_low
+            or "anubis" in info_low
+            or "<!doctype html" in info_low
+            or "<html" in info_low
+        ):
             codigo_num = 403
 
         with self._lock_global:
