@@ -1,6 +1,6 @@
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 import logging
 import re
 import threading
@@ -22,9 +22,9 @@ def sanitizar_detalhe(texto: Any) -> str:
 
 
 class ResilienceManager:
-    """Controla rate limit por provedor, circuit breaker, cache de sessão e log de auditoria."""
+    """Controla rate limit, circuit breaker, buffer por query e relatório final de auditoria."""
 
-    def __init__(self, log_path: Optional[Path] = None):
+    def __init__(self, log_path: Optional[Path] = None, agrupar_por_query: bool = False):
         self._lock_global = threading.Lock()
         self._lock_console = threading.Lock()
         self._api_locks: Dict[str, threading.Lock] = defaultdict(threading.Lock)
@@ -33,6 +33,13 @@ class ResilienceManager:
         self.falhas_consecutivas: Dict[str, int] = defaultdict(int)
         self.apis_desativadas: Set[str] = set()
         self.openalex_fallback_sem_chave: bool = False
+        self.scielo_oai_ja_coletado: bool = False
+
+        self.agrupar_por_query: bool = agrupar_por_query
+        self.contagem_ok_por_api: Dict[str, int] = defaultdict(int)
+        self.erros_por_api: Dict[str, List[str]] = defaultdict(list)
+        self._buffer_sucessos: List[Tuple[str, str]] = []
+        self._buffer_erros: List[Tuple[str, str, str]] = []
 
         self.audit_logger = logging.getLogger(f"AuditoriaAPIs_{id(self)}")
         self.audit_logger.setLevel(logging.INFO)
@@ -57,7 +64,8 @@ class ResilienceManager:
             return True
 
     def api_lock(self, nome_api: str) -> threading.Lock:
-        return self._api_locks[nome_api]
+        with self._lock_global:
+            return self._api_locks[nome_api]
 
     def console_lock(self) -> threading.Lock:
         return self._lock_console
@@ -71,6 +79,53 @@ class ResilienceManager:
             time.sleep(espera)
         with self._lock_global:
             self._ultimo_disparo[nome_api] = time.monotonic()
+
+    def iniciar_bloco_query(self) -> None:
+        with self._lock_global:
+            self._buffer_sucessos.clear()
+            self._buffer_erros.clear()
+
+    def finalizar_bloco_query(
+        self,
+        idx_q: int,
+        total_q: int,
+        eixo: str,
+        query: str,
+        bloco: str,
+        apis_executadas: List[str],
+        novos: int,
+        total_acumulado: int,
+    ) -> None:
+        with self._lock_global:
+            sucessos = sorted(self._buffer_sucessos, key=lambda x: x[0])
+            erros = sorted(self._buffer_erros, key=lambda x: x[0])
+            self._buffer_sucessos.clear()
+            self._buffer_erros.clear()
+
+            self.audit_logger.info("-" * 72)
+            self.audit_logger.info(f"[QUERY {idx_q}/{total_q}] EIXO: {eixo} | BLOCO: {bloco}")
+            self.audit_logger.info(f"BUSCA: {query}")
+            self.audit_logger.info(f"INDEXACOES ACIONADAS ({len(apis_executadas)}): {', '.join(apis_executadas)}")
+            self.audit_logger.info("-" * 72)
+
+            if sucessos:
+                for _, msg in sucessos:
+                    self.audit_logger.info(msg)
+            else:
+                self.audit_logger.info("  (Nenhuma base retornou sucesso nesta query)")
+
+            if erros:
+                self.audit_logger.warning("--- OCORRENCIAS / ERROS DESTA QUERY (AO FINAL) ---")
+                for _, status_item, msg in erros:
+                    if status_item == "AVISO":
+                        self.audit_logger.warning(msg)
+                    else:
+                        self.audit_logger.error(msg)
+
+            self.audit_logger.info(
+                f"SUBTOTAL QUERY [{idx_q}/{total_q}] -> +{novos} novos unicos | Total SQLite: {total_acumulado}"
+            )
+            self.audit_logger.info("-" * 72)
 
     def registrar_resultado_api(self, nome_api: str, status_http: Any, info_texto: str) -> None:
         info_low = (info_texto or "").lower()
@@ -122,23 +177,69 @@ class ResilienceManager:
         )
         with self._lock_global:
             if status == "SUCESSO":
-                self.audit_logger.info(msg)
-            elif status == "AVISO":
-                self.audit_logger.warning(msg)
+                self.contagem_ok_por_api[api_nome] += int(qtd_aprovados)
             else:
-                self.audit_logger.error(msg)
+                self.erros_por_api[api_nome].append(f"[{status} HTTP {http_code}] {detalhe_limpo}")
+
+            if self.agrupar_por_query and not query.startswith("OAI_PMH:"):
+                if status == "SUCESSO":
+                    self._buffer_sucessos.append((api_nome, msg))
+                else:
+                    self._buffer_erros.append((api_nome, status, msg))
+            else:
+                if status == "SUCESSO":
+                    self.audit_logger.info(msg)
+                elif status == "AVISO":
+                    self.audit_logger.warning(msg)
+                else:
+                    self.audit_logger.error(msg)
 
         if not query.startswith("OAI_PMH:"):
             self.registrar_resultado_api(api_nome, http_code, detalhe_limpo)
+
+    def registrar_resumo_final(self, total_unicos: int, elapsed_total: float) -> None:
+        with self._lock_global:
+            total_bruto = sum(self.contagem_ok_por_api.values())
+            itens = sorted(self.contagem_ok_por_api.items())
+            erros_itens = sorted(self.erros_por_api.items())
+            cb_off = sorted(self.apis_desativadas)
+            m, s = divmod(int(elapsed_total), 60)
+            h, m = divmod(m, 60)
+            tempo_str = f"{h:02d}h{m:02d}m{s:02d}s" if h > 0 else f"{m:02d}m{s:02d}s"
+
+            self.audit_logger.info("=" * 72)
+            self.audit_logger.info("RESUMO FINAL DA AUDITORIA")
+            self.audit_logger.info("-" * 72)
+            self.audit_logger.info("1) REGISTROS APROVADOS POR INDEXACAO (SUCESSO):")
+            if itens:
+                for api_nome, qtd in itens:
+                    self.audit_logger.info(f"  - {api_nome:<22}: {qtd} registros aprovados")
+            else:
+                self.audit_logger.info("  (Nenhuma nova requisicao executada; dados carregados do checkpoint)")
+            self.audit_logger.info("-" * 72)
+            self.audit_logger.info(f"TOTAL BRUTO SOMADO (todas as indexacoes) : {total_bruto}")
+            self.audit_logger.info(f"TOTAL UNICO CONSOLIDADO (SQLite/CSV/XLSX): {total_unicos}")
+            self.audit_logger.info("-" * 72)
+            self.audit_logger.info("2) ERROS E AVISOS OCORRIDOS NA SESSAO (CONSOLIDADO FINAL):")
+            if erros_itens:
+                for api_nome, lista_err in erros_itens:
+                    ultimo = lista_err[-1]
+                    cb_flag = " [DESATIVADA PELO CIRCUIT BREAKER]" if api_nome in cb_off else ""
+                    self.audit_logger.warning(f"  - {api_nome:<22}: {len(lista_err)} falha(s){cb_flag} | Ultimo: {ultimo}")
+            else:
+                self.audit_logger.info("  Nenhum erro ou aviso registrado nesta execucao!")
+            self.audit_logger.info("-" * 72)
+            self.audit_logger.info(f"TEMPO TOTAL DA EXECUCAO                  : {tempo_str}")
+            self.audit_logger.info("=" * 72)
 
 
 def requisicao_resiliente(
     url: str,
     params: Optional[Dict[str, Any]] = None,
     headers: Optional[Dict[str, Any]] = None,
-    timeout: Tuple[int, int] = (4, 12),
+    timeout: Tuple[int, int] = (5, 25),
 ) -> requests.Response:
-    """Executa GET com fallback SSL controlado para repositórios institucionais."""
+    """Executa GET com fallback SSL controlado para repositorios institucionais."""
     try:
         return requests.get(url, params=params, headers=headers, timeout=timeout, verify=True)
     except requests.exceptions.SSLError:

@@ -20,13 +20,13 @@ def consultar_crossref(
 ) -> List[Dict[str, Any]]:
     if not resilience.deve_executar_api(NOME_API):
         return []
-    resilience.respeitar_rate_limit(NOME_API, settings.delays["crossref"])
+    resilience.respeitar_rate_limit(NOME_API, settings.delays.get("crossref", 0.25))
 
     resultados: List[Dict[str, Any]] = []
     t0 = time.time()
     url = "https://api.crossref.org/works"
     query_livre = limpar_query_para_busca_livre(query) or query
-    params: Dict[str, Any] = {"query": query_livre, "rows": rows}
+    params: Dict[str, Any] = {"query.bibliographic": query_livre, "rows": rows}
     if settings.academic_email:
         params["mailto"] = settings.academic_email
 

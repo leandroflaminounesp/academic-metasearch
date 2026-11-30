@@ -23,10 +23,6 @@ def inicializar_checkpoint_db(db_path: Path) -> None:
                 titulo_norm TEXT PRIMARY KEY,
                 id_registro TEXT,
                 fonte_api TEXT,
-                perfil_dominio TEXT,
-                clusters_detectados TEXT,
-                autores_perfil TEXT,
-                projetos_perfil TEXT,
                 tokens_capturados TEXT,
                 score_confianca REAL,
                 titulo TEXT,
@@ -78,19 +74,14 @@ def salvar_checkpoint_query(
             if existente is None:
                 cursor.execute("""
                     INSERT INTO trabalhos_coletados (
-                        titulo_norm, id_registro, fonte_api, perfil_dominio,
-                        clusters_detectados, autores_perfil, projetos_perfil,
+                        titulo_norm, id_registro, fonte_api,
                         tokens_capturados, score_confianca, titulo, autores,
                         veiculo_repositorio, ano, url, query_origem
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     t_norm,
                     reg.get("ID_Registro", ""),
                     reg.get("Fonte_API", ""),
-                    reg.get("Perfil_Dominio", ""),
-                    reg.get("Clusters_Detectados", ""),
-                    reg.get("Autores_Perfil", ""),
-                    reg.get("Projetos_Perfil", ""),
                     reg.get("Tokens_Capturados", ""),
                     novo_score,
                     reg.get("Titulo", ""),
@@ -104,18 +95,13 @@ def salvar_checkpoint_query(
             elif novo_score > float(existente[0] or 0.0):
                 cursor.execute("""
                     UPDATE trabalhos_coletados SET
-                        id_registro = ?, fonte_api = ?, perfil_dominio = ?,
-                        clusters_detectados = ?, autores_perfil = ?, projetos_perfil = ?,
+                        id_registro = ?, fonte_api = ?,
                         tokens_capturados = ?, score_confianca = ?, titulo = ?, autores = ?,
                         veiculo_repositorio = ?, ano = ?, url = ?, query_origem = ?
                     WHERE titulo_norm = ?
                 """, (
                     reg.get("ID_Registro", ""),
                     reg.get("Fonte_API", ""),
-                    reg.get("Perfil_Dominio", ""),
-                    reg.get("Clusters_Detectados", ""),
-                    reg.get("Autores_Perfil", ""),
-                    reg.get("Projetos_Perfil", ""),
                     reg.get("Tokens_Capturados", ""),
                     novo_score,
                     reg.get("Titulo", ""),
@@ -151,10 +137,6 @@ def carregar_dataframe_consolidado(db_path: Path) -> pd.DataFrame:
             SELECT
                 id_registro AS "ID_Registro",
                 fonte_api AS "Fonte_API",
-                perfil_dominio AS "Perfil_Dominio",
-                clusters_detectados AS "Clusters_Detectados",
-                autores_perfil AS "Autores_Perfil",
-                projetos_perfil AS "Projetos_Perfil",
                 tokens_capturados AS "Tokens_Capturados",
                 score_confianca AS "Score_Confianca",
                 titulo AS "Titulo",

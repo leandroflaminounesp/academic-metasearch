@@ -10,14 +10,16 @@ OPERADORES_BOOLEANOS = {"AND", "OR", "NOT"}
 TEMPLATE_KEYWORDS_TXT = """# ==============================================================================
 # GUIA COMPLETO DO USUARIO + MODELO DE PALAVRAS-CHAVE (academic-metasearch)
 # ==============================================================================
-# Este arquivo serve como MANUAL DE REFERENCIA e tambem pode ser executado
-# diretamente no motor de busca! Todas as linhas com '#' sao ignoradas pelo
-# programa. As linhas SEM '#' (no final deste arquivo) sao as buscas reais.
+# Este arquivo funciona como MANUAL DO USUARIO e tambem como ENTRADA DE BUSCA.
+# Tudo que comeca com '#' e ignorado pelo programa. As linhas SEM '#' no final
+# (Parte 4) sao as consultas que o motor vai executar.
 #
 # ------------------------------------------------------------------------------
-# PARTE 1: INSTALACAO (FACA ISSO APENAS NA PRIMEIRA VEZ QUE RECEBER O PROJETO)
+# PARTE 1: INSTALACAO INICIAL (FACA APENAS NA 1a VEZ QUE RECEBER O PROJETO)
 # ------------------------------------------------------------------------------
 # Pre-requisito: Ter Python 3.11+ instalado no computador.
+# Nao e obrigatorio ter nenhuma chave de API nem cadastro: o bloco padrao e
+# 100% gratuito e aberto!
 #
 # [No Windows - CMD ou PowerShell, dentro da pasta do projeto]
 #   1) Criar ambiente isolado:    python -m venv .venv
@@ -30,77 +32,83 @@ TEMPLATE_KEYWORDS_TXT = """# ===================================================
 #   3) Instalar bibliotecas:      pip install -r requirements.txt
 #
 # ------------------------------------------------------------------------------
-# PARTE 2: COMO RODAR A BUSCA (AGORA E EM OUTRAS OPORTUNIDADES)
+# PARTE 2: COMO RODAR A BUSCA E ESCOLHER OS BLOCOS DE INDEXACAO
 # ------------------------------------------------------------------------------
-# Toda vez que abrir o terminal para fazer uma pesquisa:
-#   1) Entre na pasta do projeto e ative o ambiente (.venv):
+# Sempre que abrir o terminal para pesquisar:
+#   1) Ative o ambiente (.venv) dentro da pasta do projeto:
 #      - Windows:   .venv\\Scripts\\activate
 #      - Linux/Mac: source .venv/bin/activate
 #
-#   2) Na primeira vez, edite as linhas finais deste arquivo e rode direto:
+#   2) Para testar rapido com este proprio arquivo:
 #        python main.py
 #
-#   3) Em NOVAS pesquisas futuras (para nao misturar temas nem resultados):
-#      Gere um arquivo novo limpo com o proprio programa:
-#        python main.py --gerar-txt pesquisa_saude.txt
-#      Edite 'pesquisa_saude.txt' e rode apontando para uma pasta de saida nova:
-#        python main.py --keywords pesquisa_saude.txt --output-dir saida_saude
+#   3) Para criar uma NOVA pesquisa sem misturar temas nem resultados:
+#        python main.py --gerar-txt minha_pesquisa.txt
+#      Edite as linhas finais de 'minha_pesquisa.txt' e rode em uma pasta nova:
+#        python main.py --keywords minha_pesquisa.txt --output-dir saida_pesquisa
 #
-#      (Opcional - busca rapida escolhendo bases, sem OAI-PMH):
-#        python main.py --keywords pesquisa_saude.txt --apis crossref openalex scielo oasisbr --no-oai --output-dir saida_saude
+#   4) Escolha de BLOCOS gratuitos (--bloco) conforme sua area:
+#      - Padrao (--bloco geral): OpenAlex, Crossref, DOAJ, OpenAIRE, Oasisbr,
+#        BDTD e LA Referencia + repositorios OAI-PMH configurados.
+#      - Area da Saude:     python main.py --keywords saude.txt --bloco saude --output-dir out_saude
+#      - Area da Educacao:  python main.py --keywords edu.txt --bloco educacao --output-dir out_edu
+#      - Preprints (STEM):  python main.py --keywords stem.txt --bloco preprints --output-dir out_pre
+#      - Datasets / DOIs:   python main.py --keywords dados.txt --bloco dados --output-dir out_dados
+#      - So Brasil/LatAm:   python main.py --keywords br.txt --bloco brasil --output-dir out_br
+#      - Modo super rapido (pula repositorios OAI-PMH): adicione --no-oai ao final.
 #
-#      (Se a internet cair no meio, rode o MESMO comando de novo:
-#       o banco SQLite salva o progresso e retoma de onde parou!)
-#
-#   4) Abra os resultados dentro da pasta de saida (padrao: output/):
-#      - resultados_busca.xlsx  -> Planilha pronta para abrir no Excel
-#      - resultados_busca.csv   -> Arquivo aberto para Excel/R/Python
-#      - auditoria_apis.log     -> Relatorio tecnico do que cada base retornou
+#   5) Resultados gerados dentro da pasta de saida (padrao: output/):
+#      - resultados_busca.xlsx  -> Planilha Excel pronta (10 colunas limpas)
+#      - resultados_busca.csv   -> Tabela aberta (UTF-8) para Excel/R/Python
+#      - auditoria_apis.log     -> Relatorio de cada base + Resumo Final de Totais
+#      - checkpoint_busca.db    -> Banco SQLite (se cair a net, rode o mesmo comando
+#                                  de novo que ele retoma de onde parou!)
 #
 # ------------------------------------------------------------------------------
-# PARTE 3: GUIA DE SINTAXE BOOLEANA E "DORKS" ACADEMICOS PARA ESTE .TXT
+# PARTE 3: COMO MONTAR BOAS BUSCAS (LIMITES DAS BASES, SINTAXE E DORKS)
 # ------------------------------------------------------------------------------
-# Formato da linha:
+# Formato de cada linha de busca na Parte 4:
 #   NOME_DO_EIXO | expressao de busca
-#   (O NOME_DO_EIXO antes do '|' e opcional, mas ajuda a organizar sua planilha!)
+#   (O prefixo 'NOME_DO_EIXO |' e opcional, mas organiza a coluna Query_Origem!)
 #
-# Operadores e estrategias que FUNCIONAM bem nas APIs academicas:
+# [A] LIMITES IMPORTANTES DE TAMANHO E PALAVRAS (LEIA ANTES DE ESCREVER!)
+#   - Tamanho ideal por linha: 2 a 5 termos/frases (ate ~180 caracteres).
+#   - NAO crie linhas gigantes com 15 ou 20 sinonimos com OR! Linhas enormes
+#     estouram o limite de URL das APIs ou derrubam a qualidade dos resultados.
+#   - Em vez de 1 linha gigante, divida em 3 ou 4 linhas curtas por subtema!
+#   - Como o motor adapta automaticamente cada linha para as diferentes bases:
+#       * DOAJ: envia a busca dentro do endereco URL; o motor resume para ate
+#         4 termos principais e remove barras '/' e dois-pontos ':' para evitar erro.
+#       * Crossref, Europe PMC, ERIC, arXiv e OpenAIRE: funcionam melhor com
+#         termos positivos objetivos; o motor remove clausulas 'NOT ...' antes de
+#         enviar para que palavras excluidas nao contaminem a busca livre.
 #
-#   1) ASPAS DUPLAS ("...") -> Busca pela expressao exata, palavras juntas:
+# [B] OPERADORES QUE FUNCIONAM BEM NAS BASES ACADEMICAS
+#   1) ASPAS DUPLAS ("...") -> Exige a frase exata (palavras juntas):
 #      "ciencia aberta"
-#      Evita trazer artigos que tenham "ciencia" no resumo e "aberta" solta longe.
-#
-#   2) AND -> Obriga os DOIS termos a aparecerem (afunila e reduz ruido):
+#   2) AND -> Obriga os dois conceitos a aparecerem (afunila e reduz ruido):
 #      "inteligencia artificial" AND "ensino superior"
+#   3) OR -> Aceita qualquer sinonimo (use 2 a 4 por grupo):
+#      "evasao escolar" OR "abandono universitario"
+#   4) PARENTESES SIMPLES (...) -> Agrupa sinonimos antes de cruzar com AND:
+#      ("mudanca climatica" OR "climate change") AND "agricultura"
+#   5) NOT -> Remove termos indesejados da pontuacao e de bases booleanas:
+#      "smart city" AND governance NOT "video game"
+#   6) BUSCA BILINGUE (PT + EN) -> Bases globais (OpenAlex, Crossref, DOAJ,
+#      OpenAIRE) tem muito mais artigos em ingles; bases nacionais (Oasisbr,
+#      BDTD, LA Referencia) tem muito em portugues. Crie linhas em ambos os idiomas!
 #
-#   3) OR -> Aceita QUALQUER um dos sinonimos (amplia o alcance):
-#      "evasao escolar" OR "abandono universitario" OR "dropout"
-#
-#   4) PARENTESES (...) -> Agrupa sinonimos antes de cruzar com AND (MUITO UTIL!):
-#      ("mudanca climatica" OR "climate change") AND ("agricultura" OR "agriculture")
-#
-#   5) NOT -> Exclui um termo indesejado que gera falso positivo:
-#      "python" AND "analise de dados" NOT "serpente"
-#
-#   6) BUSCA BILINGUE (PT + EN) -> Bases como OpenAlex e Crossref tem muito mais
-#      conteudo em ingles; SciELO e Oasisbr tem muito em portugues. Combine:
-#      ("politicas publicas" OR "public policy") AND ("saneamento" OR "sanitation")
-#
-#   7) COMBINACAO AUTOR + TEMA (Dica para prosopografia / rastrear pesquisadores):
-#      ("Nome Completo do Autor" OR "Sobrenome") AND "Tema da Pesquisa"
-#
-#   ATENCAO - O QUE EVITAR:
-#      - NAO use dorks de web do Google como "site:.edu.br" ou "filetype:pdf",
-#        pois APIs academicas (Crossref, Oasisbr, SciELO) nao entendem esses
-#        comandos de URL/arquivo e podem retornar zero resultados.
-#      - NAO coloque linhas gigantes com 30 termos OR; prefira dividir em
-#        varias linhas organizadas por NOME_DO_EIXO | ...
+# [C] O QUE NAO USAR ("DORKS" PROIBIDOS NAS APIS ACADEMICAS)
+#   - NAO use dorks de buscador web (Google): 'site:.edu.br', 'filetype:pdf',
+#     'inurl:', 'intitle:', 'ext:'. As APIs academicas NAO entendem esses
+#     comandos e vao retornar zero resultados!
+#   - NAO use caracteres especiais como '/', '\\', ':', ';' ou excesso de '*'.
 #
 # ==============================================================================
-# PARTE 4: EXEMPLOS PRATICOS PRONTOS (EDITE OU SUBSTITUA ESTAS LINHAS ABAIXO)
+# PARTE 4: EXEMPLOS PRATICOS PRONTOS (EDITE OU SUBSTITUA ESTAS 4 LINHAS ABAIXO)
 # ==============================================================================
 
-EXEMPLO_FRASE_EXATA | "open science" AND "research data"
+EXEMPLO_FRASE_EXATA | "open science" AND "reproducibility"
 EXEMPLO_SINONIMOS_OR | ("artificial intelligence" OR "machine learning") AND "higher education"
 EXEMPLO_BILINGUE_PT_EN | ("repositorio institucional" OR "institutional repository") AND "acesso aberto"
 EXEMPLO_EXCLUSAO_NOT | ("smart city" OR "cidades inteligentes") AND governance NOT "video game"
@@ -159,6 +167,15 @@ def limpar_query_para_busca_livre(query: str) -> str:
     sem_ops = re.sub(r"\b(?:AND|OR)\b", " ", sem_not)
     sem_parens = re.sub(r"[()]+", " ", sem_ops)
     return re.sub(r"\s+", " ", sem_parens).strip()
+
+
+def simplificar_query_doaj(query: str, max_termos: int = 4) -> str:
+    """Prepara query segura para o path parameter da API do DOAJ sem quebrar o gateway."""
+    termos = extrair_termos_de_query(query)[:max_termos]
+    if not termos:
+        return re.sub(r"[:/\\]+", " ", query).strip()
+    q_simples = " OR ".join(f'"{t}"' if " " in t else t for t in termos)
+    return re.sub(r"[:/\\]+", " ", q_simples).strip()
 
 
 def extrair_termos_de_query(query: str) -> List[str]:

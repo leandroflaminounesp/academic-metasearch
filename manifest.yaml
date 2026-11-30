@@ -1,11 +1,11 @@
 project:
   name: academic-metasearch-engine
-  version: "1.0.0"
-  track: "Trilha de Inovação / Pesquisa"
+  version: "1.2.0"
+  track: "Trilha de Pesquisa"
   description: >
-    Motor federado de busca acadêmica multi-base (APIs abertas e OAI-PMH),
-    agnóstico de tema, com entrada externa via arquivo .txt e espaço reservado
-    para perfis/prosopografias de domínio.
+    Motor federado de busca acadêmica multi-base com suporte a 18 plataformas
+    (Tier 1 100% abertas + Tier 2 com cadastro gratuito), taxonomia em 7 blocos,
+    cláusula de e-mail acadêmico para Polite Pool e enriquecimento Open Access.
 
 execution:
   entrypoint: "main.py"
@@ -13,26 +13,38 @@ execution:
   default_inputs:
     keywords_file: "COMECAR_AQUI_BUSCA.txt"
     oai_endpoints_file: "data/oai_endpoints.example.txt"
+    default_block: "geral"
   outputs:
     sqlite_checkpoint: "output/checkpoint_busca.db"
     csv_export: "output/resultados_busca.csv"
     excel_export: "output/resultados_busca.xlsx"
     audit_log: "output/auditoria_apis.log"
+    columns:
+      - "ID_Registro"
+      - "Fonte_API"
+      - "Tokens_Capturados"
+      - "Score_Confianca"
+      - "Titulo"
+      - "Autores"
+      - "Veiculo_Repositorio"
+      - "Ano"
+      - "URL"
+      - "Query_Origem"
 
 connectors:
-  policy: "open-and-free-only"
-  no_key_required:
-    - "crossref"
-    - "oasisbr_ibict"
-    - "scielo"
-    - "oai_pmh"
-  optional_free_key:
-    - "openalex"
-    - "semantic_scholar"
-  excluded_commercial_or_agreement:
-    - "serpapi_google_scholar"
-    - "scopus"
-    - "core"
+  tier_1_open_and_free:
+    multidisciplinary: ["openalex", "crossref", "doaj", "openaire", "zenodo", "dataverse"]
+    brasil_latam: ["bdtd", "oasisbr", "brcris", "la_referencia", "scielo"]
+    health: ["pubmed", "europe_pmc"]
+    education_humanities: ["eric"]
+    stem_preprints: ["arxiv", "hal", "datacite"]
+    university_oai_pmh: ["unesp", "unicamp", "ipea", "redalyc", "clacso", "dialnet"]
+  tier_2_free_registration_keys:
+    - name: "semantic_scholar"
+      signup: "https://www.semanticscholar.org/product/api"
+    - name: "core"
+      signup: "https://core.ac.uk/services/api"
+  oa_resolver: "unpaywall"
 
 quality:
   test_runner: "pytest"

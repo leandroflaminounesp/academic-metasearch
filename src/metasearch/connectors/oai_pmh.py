@@ -19,7 +19,21 @@ def _coletar_um_endpoint_oai(
     resultados: List[Dict[str, Any]] = []
     ns = {"oai": "http://www.openarchives.org/OAI/2.0/", "dc": "http://purl.org/dc/elements/1.1/"}
     t0 = time.time()
+    delay_oai = settings.delays.get("oai", 1.0)
     try:
+        resp_id = requisicao_resiliente(
+            endpoint.url,
+            params={"verb": "Identify"},
+            headers={"User-Agent": settings.user_agent},
+            timeout=settings.timeout_oai,
+        )
+        if resp_id.status_code != 200 or ("<Identify" not in resp_id.text and "<OAI-PMH" not in resp_id.text):
+            resilience.registrar_log("AVISO", endpoint.codigo, "OAI_PMH:Identify", resp_id.status_code, 0, "Identify falhou", time.time() - t0)
+            return []
+
+        if delay_oai > 0:
+            time.sleep(min(delay_oai, 1.0))
+
         resp = requisicao_resiliente(
             endpoint.url,
             params={"verb": "ListRecords", "metadataPrefix": "oai_dc"},
@@ -37,7 +51,6 @@ def _coletar_um_endpoint_oai(
                 ano = (rec.findtext(".//dc:date", "", ns) or "")[:4]
                 ids = [i.text for i in rec.findall(".//dc:identifier", ns) if i.text]
                 link = next((i for i in ids if i.startswith("http")), endpoint.url)
-                # Para OAI-PMH (que traz todo o acervo), exige ao menos 1 match de termo se houver palavras-chave
                 min_score_oai = max(settings.score_minimo, 0.5) if termos_globais else settings.score_minimo
                 resultados.extend(
                     avaliar_e_formatar_registro(
@@ -62,7 +75,8 @@ def coletar_lote_oai_pmh_paralelo(
     if not endpoints:
         return []
     resultados_totais: List[Dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=min(len(endpoints), settings.max_workers)) as pool:
+    workers = min(len(endpoints), settings.max_workers, 4)
+    with ThreadPoolExecutor(max_workers=max(workers, 1)) as pool:
         futs = [
             pool.submit(_coletar_um_endpoint_oai, ep, settings, resilience, profile, termos_globais)
             for ep in endpoints
