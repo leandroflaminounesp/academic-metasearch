@@ -6,7 +6,7 @@ Fornecer uma ferramenta computacional genérica, modular e reprodutível para co
 O núcleo do sistema é **agnóstico de tema**, mantendo um espaço arquitetural reservado (`DomainProfile`) para acoplamento futuro de prosopografias, ontologias ou regras específicas de domínio sem alterar o motor de coleta.
 
 ## 2. Entradas
-1. **Arquivo de palavras-chave (`--keywords`, padrão `data/keywords.example.txt`):**
+1. **Arquivo de palavras-chave (`--keywords`, padrão `COMECAR_AQUI_BUSCA.txt`):**
    - Arquivo texto UTF-8 com uma palavra-chave ou expressão booleana por linha.
    - Linhas vazias e comentários iniciados por `#` são ignorados.
    - Opcionalmente aceita prefixo de eixo temático no formato `EIXO | query`.

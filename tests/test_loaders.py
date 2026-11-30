@@ -1,4 +1,7 @@
 import json
+from pathlib import Path
+import subprocess
+import sys
 import pytest
 
 from metasearch.loaders import (
@@ -7,6 +10,7 @@ from metasearch.loaders import (
     carregar_keywords_txt,
     carregar_oai_endpoints_txt,
     extrair_termos_de_query,
+    gerar_modelo_keywords_txt,
 )
 
 
@@ -54,12 +58,10 @@ def test_carregar_oai_endpoints_e_profile_reservado(tmp_path):
     assert len(endpoints) == 1
     assert endpoints[0].codigo == "UNI_TESTE"
 
-    # Modo genérico padrão (sem arquivo de perfil)
     prof_padrao = carregar_domain_profile(None)
     assert prof_padrao.nome == "generico"
     assert prof_padrao.autores_rede == {}
 
-    # Modo estendido (espaço reservado carregado por JSON externo sintético)
     prof_file = tmp_path / "perfil.json"
     prof_file.write_text(
         json.dumps({"nome": "perfil_teste", "termos_reforco": {"metadados": 4.0}}),
@@ -69,3 +71,30 @@ def test_carregar_oai_endpoints_e_profile_reservado(tmp_path):
     assert isinstance(prof_custom, DomainProfile)
     assert prof_custom.nome == "perfil_teste"
     assert prof_custom.termos_reforco["metadados"] == 4.0
+
+
+def test_gerar_modelo_keywords_txt_protege_sobrescrita_e_valida_leitura(tmp_path):
+    destino = tmp_path / "minha_busca.txt"
+    gerar_modelo_keywords_txt(destino)
+    assert destino.exists()
+
+    queries = carregar_keywords_txt(destino)
+    assert len(queries) == 4
+
+    with pytest.raises(FileExistsError):
+        gerar_modelo_keywords_txt(destino)
+
+
+def test_cli_gerar_txt_end_to_end(tmp_path):
+    raiz = Path(__file__).resolve().parent.parent
+    destino = tmp_path / "nova_pesquisa.txt"
+    proc = subprocess.run(
+        [sys.executable, "main.py", "--gerar-txt", str(destino)],
+        cwd=raiz,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert destino.exists()
+    assert "Modelo gerado com sucesso" in proc.stdout
+    assert len(carregar_keywords_txt(destino)) == 4

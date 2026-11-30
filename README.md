@@ -135,3 +135,12 @@ A reprodutibilidade da execução também está documentada em `manifest.yaml` e
 2. **Privacidade e LGPD:** A ferramenta coleta apenas metadados bibliográficos públicos de publicações científicas (título, resumo, autoria acadêmica pública, veículo, ano e DOI/URL), sem tratamento de dados pessoais sensíveis.
 3. **Polite Scraping e Limites da Automação:** Cada conector respeita intervalos mínimos entre requisições (*rate limiting*) e possui *Circuit Breaker* automático para interromper chamadas em caso de bloqueios (`401`/`403`/`429`). A ferramenta apoia a triagem bibliográfica inicial e **não substitui a leitura crítica e validação pelo pesquisador humano**.
 4. **Verificação Humana do Código Gerado por IA:** Todo código refatorado com auxílio de IA foi inspecionado módulo a módulo e validado via execução de `pytest -v` e execução controlada da CLI.
+
+---
+
+## 8. Guia Prático para Usuários Finais (Sem Mexer no Código)
+
+Para entregar esta ferramenta a outro pesquisador (via GitHub ou `.zip`), consulte o arquivo autoexplicativo **`COMECAR_AQUI_BUSCA.txt`**. Ele contém:
+1. Passo a passo de instalação do ambiente (`.venv` + `requirements.txt`) no Windows (CMD/PowerShell) e Linux/Mac;
+2. Manual de construção de buscas booleanas e "dorks" acadêmicos (`"frase exata"`, `AND`, `OR`, `NOT`, parênteses e buscas bilíngues);
+3. Exemplos práticos de como executar novas buscas em pastas separadas (`--output-dir`).

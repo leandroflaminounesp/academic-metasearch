@@ -7,6 +7,105 @@ import re
 
 OPERADORES_BOOLEANOS = {"AND", "OR", "NOT"}
 
+TEMPLATE_KEYWORDS_TXT = """# ==============================================================================
+# GUIA COMPLETO DO USUARIO + MODELO DE PALAVRAS-CHAVE (academic-metasearch)
+# ==============================================================================
+# Este arquivo serve como MANUAL DE REFERENCIA e tambem pode ser executado
+# diretamente no motor de busca! Todas as linhas com '#' sao ignoradas pelo
+# programa. As linhas SEM '#' (no final deste arquivo) sao as buscas reais.
+#
+# ------------------------------------------------------------------------------
+# PARTE 1: INSTALACAO (FACA ISSO APENAS NA PRIMEIRA VEZ QUE RECEBER O PROJETO)
+# ------------------------------------------------------------------------------
+# Pre-requisito: Ter Python 3.11+ instalado no computador.
+#
+# [No Windows - CMD ou PowerShell, dentro da pasta do projeto]
+#   1) Criar ambiente isolado:    python -m venv .venv
+#   2) Ativar o ambiente:         .venv\\Scripts\\activate
+#   3) Instalar bibliotecas:      pip install -r requirements.txt
+#
+# [No Linux / Mac / WSL Ubuntu, dentro da pasta do projeto]
+#   1) Criar ambiente isolado:    python3 -m venv .venv
+#   2) Ativar o ambiente:         source .venv/bin/activate
+#   3) Instalar bibliotecas:      pip install -r requirements.txt
+#
+# ------------------------------------------------------------------------------
+# PARTE 2: COMO RODAR A BUSCA (AGORA E EM OUTRAS OPORTUNIDADES)
+# ------------------------------------------------------------------------------
+# Toda vez que abrir o terminal para fazer uma pesquisa:
+#   1) Entre na pasta do projeto e ative o ambiente (.venv):
+#      - Windows:   .venv\\Scripts\\activate
+#      - Linux/Mac: source .venv/bin/activate
+#
+#   2) Na primeira vez, edite as linhas finais deste arquivo e rode direto:
+#        python main.py
+#
+#   3) Em NOVAS pesquisas futuras (para nao misturar temas nem resultados):
+#      Gere um arquivo novo limpo com o proprio programa:
+#        python main.py --gerar-txt pesquisa_saude.txt
+#      Edite 'pesquisa_saude.txt' e rode apontando para uma pasta de saida nova:
+#        python main.py --keywords pesquisa_saude.txt --output-dir saida_saude
+#
+#      (Opcional - busca rapida escolhendo bases, sem OAI-PMH):
+#        python main.py --keywords pesquisa_saude.txt --apis crossref openalex scielo oasisbr --no-oai --output-dir saida_saude
+#
+#      (Se a internet cair no meio, rode o MESMO comando de novo:
+#       o banco SQLite salva o progresso e retoma de onde parou!)
+#
+#   4) Abra os resultados dentro da pasta de saida (padrao: output/):
+#      - resultados_busca.xlsx  -> Planilha pronta para abrir no Excel
+#      - resultados_busca.csv   -> Arquivo aberto para Excel/R/Python
+#      - auditoria_apis.log     -> Relatorio tecnico do que cada base retornou
+#
+# ------------------------------------------------------------------------------
+# PARTE 3: GUIA DE SINTAXE BOOLEANA E "DORKS" ACADEMICOS PARA ESTE .TXT
+# ------------------------------------------------------------------------------
+# Formato da linha:
+#   NOME_DO_EIXO | expressao de busca
+#   (O NOME_DO_EIXO antes do '|' e opcional, mas ajuda a organizar sua planilha!)
+#
+# Operadores e estrategias que FUNCIONAM bem nas APIs academicas:
+#
+#   1) ASPAS DUPLAS ("...") -> Busca pela expressao exata, palavras juntas:
+#      "ciencia aberta"
+#      Evita trazer artigos que tenham "ciencia" no resumo e "aberta" solta longe.
+#
+#   2) AND -> Obriga os DOIS termos a aparecerem (afunila e reduz ruido):
+#      "inteligencia artificial" AND "ensino superior"
+#
+#   3) OR -> Aceita QUALQUER um dos sinonimos (amplia o alcance):
+#      "evasao escolar" OR "abandono universitario" OR "dropout"
+#
+#   4) PARENTESES (...) -> Agrupa sinonimos antes de cruzar com AND (MUITO UTIL!):
+#      ("mudanca climatica" OR "climate change") AND ("agricultura" OR "agriculture")
+#
+#   5) NOT -> Exclui um termo indesejado que gera falso positivo:
+#      "python" AND "analise de dados" NOT "serpente"
+#
+#   6) BUSCA BILINGUE (PT + EN) -> Bases como OpenAlex e Crossref tem muito mais
+#      conteudo em ingles; SciELO e Oasisbr tem muito em portugues. Combine:
+#      ("politicas publicas" OR "public policy") AND ("saneamento" OR "sanitation")
+#
+#   7) COMBINACAO AUTOR + TEMA (Dica para prosopografia / rastrear pesquisadores):
+#      ("Nome Completo do Autor" OR "Sobrenome") AND "Tema da Pesquisa"
+#
+#   ATENCAO - O QUE EVITAR:
+#      - NAO use dorks de web do Google como "site:.edu.br" ou "filetype:pdf",
+#        pois APIs academicas (Crossref, Oasisbr, SciELO) nao entendem esses
+#        comandos de URL/arquivo e podem retornar zero resultados.
+#      - NAO coloque linhas gigantes com 30 termos OR; prefira dividir em
+#        varias linhas organizadas por NOME_DO_EIXO | ...
+#
+# ==============================================================================
+# PARTE 4: EXEMPLOS PRATICOS PRONTOS (EDITE OU SUBSTITUA ESTAS LINHAS ABAIXO)
+# ==============================================================================
+
+EXEMPLO_FRASE_EXATA | "open science" AND "research data"
+EXEMPLO_SINONIMOS_OR | ("artificial intelligence" OR "machine learning") AND "higher education"
+EXEMPLO_BILINGUE_PT_EN | ("repositorio institucional" OR "institutional repository") AND "acesso aberto"
+EXEMPLO_EXCLUSAO_NOT | ("smart city" OR "cidades inteligentes") AND governance NOT "video game"
+"""
+
 
 @dataclass(frozen=True)
 class QueryItem:
@@ -36,6 +135,17 @@ class DomainProfile:
     bloqueios_ruido: List[str] = field(default_factory=list)
     regras_desambiguacao: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
     score_minimo_recomendado: float = 0.0
+
+
+def gerar_modelo_keywords_txt(destino: Path, sobrescrever: bool = False) -> Path:
+    """Cria um arquivo .txt autoexplicativo com guia de busca booleana para o usuário."""
+    if destino.exists() and not sobrescrever:
+        raise FileExistsError(
+            f"O arquivo '{destino}' já existe. Escolha outro nome para não sobrescrever suas buscas."
+        )
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(TEMPLATE_KEYWORDS_TXT, encoding="utf-8")
+    return destino
 
 
 def extrair_termos_de_query(query: str) -> List[str]:

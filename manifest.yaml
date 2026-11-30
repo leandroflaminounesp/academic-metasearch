@@ -11,7 +11,7 @@ execution:
   entrypoint: "main.py"
   python_min_version: "3.11"
   default_inputs:
-    keywords_file: "data/keywords.example.txt"
+    keywords_file: "COMECAR_AQUI_BUSCA.txt"
     oai_endpoints_file: "data/oai_endpoints.example.txt"
   outputs:
     sqlite_checkpoint: "output/checkpoint_busca.db"

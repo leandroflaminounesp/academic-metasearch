@@ -12,6 +12,7 @@ from metasearch.loaders import (
     carregar_domain_profile,
     carregar_keywords_txt,
     carregar_oai_endpoints_txt,
+    gerar_modelo_keywords_txt,
 )
 from metasearch.pipeline import executar_pipeline
 
@@ -23,8 +24,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--keywords",
         type=Path,
-        default=Path("data/keywords.example.txt"),
-        help="Caminho para o arquivo .txt com palavras-chave/queries.",
+        default=Path("COMECAR_AQUI_BUSCA.txt"),
+        help="Caminho para o arquivo .txt com palavras-chave/queries (padrão: COMECAR_AQUI_BUSCA.txt).",
+    )
+    parser.add_argument(
+        "--gerar-txt",
+        type=Path,
+        default=None,
+        help="Cria um novo arquivo .txt modelo com guia de busca booleana/dorks e encerra.",
     )
     parser.add_argument(
         "--oai-file",
@@ -67,6 +74,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+
+    if args.gerar_txt is not None:
+        try:
+            gerado = gerar_modelo_keywords_txt(args.gerar_txt)
+            print(f"[OK] Modelo gerado com sucesso em: {gerado}")
+            print(f"Edite as linhas finais do arquivo e execute:")
+            print(f"  python main.py --keywords {gerado} --output-dir saida_{gerado.stem}")
+            return 0
+        except FileExistsError as exc:
+            print(f"[AVISO] {exc}")
+            return 1
+
     queries = carregar_keywords_txt(args.keywords)
     profile = carregar_domain_profile(args.profile)
     oai_endpoints = [] if args.no_oai else carregar_oai_endpoints_txt(args.oai_file)
