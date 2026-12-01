@@ -10,13 +10,13 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-# Garante importação do pacote em src/ sem exigir instalação editável
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from metasearch.config import Settings
-from metasearch.connectors import BLOCOS_CONECTORES, CONECTORES_DISPONIVEIS
+from metasearch.connectors import CONECTORES_DISPONIVEIS, resolver_selecao_combinada
 from metasearch.interactive import executar_modo_interativo
 from metasearch.loaders import (
+    analisar_qualidade_queries,
     carregar_domain_profile,
     carregar_keywords_txt,
     carregar_oai_endpoints_txt,
@@ -37,8 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--keywords",
         type=Path,
-        default=Path("COMECAR_AQUI_BUSCA.txt"),
-        help="Caminho para o arquivo .txt com palavras-chave/queries (padrão: COMECAR_AQUI_BUSCA.txt).",
+        default=Path("DESCRITORES_MODELO.txt"),
+        help="Caminho para o arquivo .txt com palavras-chave/queries.",
     )
     parser.add_argument(
         "--gerar-txt",
@@ -71,9 +71,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--bloco",
-        choices=list(BLOCOS_CONECTORES.keys()),
+        type=str,
         default="geral",
-        help="Bloco temático/regional pré-configurado (padrão: geral).",
+        help="Grupo(s) ou subgrupo(s) separados por vírgula (ex: geral, 'geral,saude', '2a', '2b', todos).",
     )
     parser.add_argument(
         "--apis",
@@ -87,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help="Score mínimo BM25 para aprovar registros (padrão: 0.0 no modo genérico).",
+    )
+    parser.add_argument(
+        "--retomar",
+        action="store_true",
+        help="Opcional: reaproveita checkpoint anterior em vez de limpar a pasta e iniciar do zero.",
     )
     return parser
 
@@ -104,15 +109,26 @@ def main() -> int:
             gerado = gerar_modelo_keywords_txt(args.gerar_txt)
             print(f"[OK] Modelo gerado com sucesso em: {gerado}")
             print("Edite as linhas finais do arquivo e execute:")
-            print(f"  python main.py --keywords {gerado} --output-dir saida_{gerado.stem}")
+            print(f"  python main.py --keywords {gerado} --output-dir {gerado.stem}")
             return 0
-        except FileExistsError as exc:
+        except (FileExistsError, ValueError) as exc:
             print(f"[AVISO] {exc}")
             return 1
 
     queries = carregar_keywords_txt(args.keywords)
+    for aviso in analisar_qualidade_queries(queries, bloco=args.bloco):
+        print(f"[AVISO INTELIGENTE] {aviso}")
+
+    if args.apis is not None:
+        apis_sel = args.apis
+        usar_oai = not args.no_oai
+    else:
+        apis_sel, usar_oai, _ = resolver_selecao_combinada(args.bloco)
+        if args.no_oai:
+            usar_oai = False
+
     profile = carregar_domain_profile(args.profile)
-    oai_endpoints = [] if args.no_oai else carregar_oai_endpoints_txt(args.oai_file)
+    oai_endpoints = carregar_oai_endpoints_txt(args.oai_file) if usar_oai else []
 
     score_min = args.min_score if args.min_score is not None else profile.score_minimo_recomendado
     settings = Settings.from_env(output_dir=args.output_dir, score_minimo=score_min)
@@ -123,14 +139,15 @@ def main() -> int:
             settings=settings,
             profile=profile,
             oai_endpoints=oai_endpoints,
-            apis_selecionadas=args.apis,
+            apis_selecionadas=apis_sel,
             bloco=args.bloco,
+            limpar_antes=not args.retomar,
         )
         print(f"\n[SUCESSO] Busca concluída! Total de registros únicos: {len(df)}")
         print(f"Arquivos gerados em: {settings.output_dir.resolve()}")
         return 0
     except KeyboardInterrupt:
-        print("\n[INTERRUPÇÃO] Execução pausada. Progresso salvo no checkpoint SQLite.")
+        print("\n[INTERRUPÇÃO] Execução pausada.")
         return 130
 
 

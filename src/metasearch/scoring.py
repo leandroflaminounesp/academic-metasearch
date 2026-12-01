@@ -2,14 +2,22 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 import hashlib
 import re
+import unicodedata
 
 from metasearch.loaders import DomainProfile
 
 _CACHE_REGEX_TOKENS: Dict[str, re.Pattern] = {}
 
 
+def _remover_acentos(texto: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", texto or "")
+        if not unicodedata.combining(c)
+    )
+
+
 def get_token_regex(token: str) -> re.Pattern:
-    tok = token.strip()
+    tok = _remover_acentos(token.strip())
     if tok not in _CACHE_REGEX_TOKENS:
         if len(tok) <= 4 or " " not in tok:
             pat = r"(?:\b|_)" + re.escape(tok) + r"(?:\b|_)"
@@ -20,13 +28,19 @@ def get_token_regex(token: str) -> re.Pattern:
 
 
 def validar_texto_contra_ruido(texto: str, profile: DomainProfile, janela: int = 40) -> bool:
-    """Aplica bloqueios e desambiguação caso um DomainProfile tenha regras configuradas."""
-    if not profile.bloqueios_ruido and not profile.regras_desambiguacao:
+    """Aplica bloqueios, exclusões NOT da query e desambiguação no texto (ignorando acentos)."""
+    if not profile.bloqueios_ruido and not profile.regras_desambiguacao and not profile.termos_exclusao_query:
         return True
 
-    texto_low = texto.lower()
+    texto_norm = _remover_acentos(texto)
+    texto_low = texto_norm.lower()
+
+    for termo_not in profile.termos_exclusao_query:
+        if termo_not and get_token_regex(termo_not).search(texto_norm):
+            return False
+
     for termo_bloqueio in profile.bloqueios_ruido:
-        if termo_bloqueio.lower() in texto_low:
+        if _remover_acentos(termo_bloqueio).lower() in texto_low:
             return False
 
     if profile.regras_desambiguacao:
@@ -36,8 +50,8 @@ def validar_texto_contra_ruido(texto: str, profile: DomainProfile, janela: int =
             if palavra in profile.regras_desambiguacao:
                 regras = profile.regras_desambiguacao[palavra]
                 trecho = " ".join(palavras[max(0, idx - janela):min(n, idx + janela + 1)])
-                tem_stop = any(s.lower() in trecho for s in regras.get("stop", []))
-                tem_pos = any(p.lower() in trecho for p in regras.get("positivas", []))
+                tem_stop = any(_remover_acentos(s).lower() in trecho for s in regras.get("stop", []))
+                tem_pos = any(_remover_acentos(p).lower() in trecho for p in regras.get("positivas", []))
                 if tem_stop and not tem_pos:
                     return False
     return True
@@ -53,13 +67,14 @@ def _detectar_autores_profile(
     achados: List[str] = []
     clusters: Set[str] = set()
     projetos: Set[str] = set()
-    campo = f"{autores_str or ''} | {texto_bruto or ''}"
+    campo = _remover_acentos(f"{autores_str or ''} | {texto_bruto or ''}")
     campo_low = campo.lower()
 
     for nome_canon, meta in profile.autores_rede.items():
         aliases = meta.get("aliases") or [nome_canon]
         for alias in aliases:
-            if alias.lower() in campo_low and get_token_regex(alias).search(campo):
+            alias_norm = _remover_acentos(alias)
+            if alias_norm.lower() in campo_low and get_token_regex(alias_norm).search(campo):
                 achados.append(nome_canon)
                 if meta.get("cluster"):
                     clusters.add(meta["cluster"])
@@ -76,10 +91,11 @@ def classificar_registro(
     url: str = "",
     termos_query: Optional[List[str]] = None,
     profile: Optional[DomainProfile] = None,
+    termos_not: Optional[List[str]] = None,
 ) -> Tuple[float, float, Dict[str, Any]]:
     """
     Calcula pontuação BM25 com base nas palavras-chave do .txt do usuário
-    e aplica opcionalmente o espaço reservado DomainProfile (prosopografia/domínio).
+    (ignorando diferenças de acentuação) e aplica opcionalmente o DomainProfile.
     """
     prof = profile or DomainProfile()
     texto_bruto = f"{titulo or ''} {resumo or ''}".strip()
@@ -89,26 +105,29 @@ def classificar_registro(
     if not validar_texto_contra_ruido(texto_bruto, prof):
         return 0.0, 0.0, {}
 
+    texto_norm = _remover_acentos(texto_bruto)
+    for t_not in (termos_not or []):
+        if t_not and get_token_regex(t_not).search(texto_norm):
+            return 0.0, 0.0, {}
+
     k1 = 1.5
     b = 0.75
     avgdl = 160.0
-    doc_len = float(len(re.findall(r"\b[\w\-]+\b", texto_bruto)))
+    doc_len = float(len(re.findall(r"\b[\w\-]+\b", texto_norm)))
     doc_len_ratio = (1.0 - b + b * (doc_len / avgdl)) if avgdl > 0 else 1.0
 
     bm25_total = 0.0
     tokens_capturados: List[str] = []
 
-    # 1. Pontuação genérica sobre os termos extraídos do .txt do usuário
     for termo in (termos_query or []):
         if not termo:
             continue
-        matches = len(get_token_regex(termo).findall(texto_bruto))
+        matches = len(get_token_regex(termo).findall(texto_norm))
         if matches > 0:
             tf = (matches * (k1 + 1.0)) / (matches + k1 * doc_len_ratio)
             bm25_total += 3.5 * tf
             tokens_capturados.append(f"KW:{termo}")
 
-    # 2. Camada reservada: DomainProfile (prosopografia e vocabulário específico)
     autores_rede, clusters_rede, projetos_rede = _detectar_autores_profile(autores, texto_bruto, prof)
     if autores_rede:
         bm25_total += 6.0 * len(autores_rede)
@@ -119,7 +138,7 @@ def classificar_registro(
             tokens_capturados.append(f"PROSOP:{aut}")
 
     for termo_extra, peso in prof.termos_reforco.items():
-        matches = len(get_token_regex(termo_extra).findall(texto_bruto))
+        matches = len(get_token_regex(termo_extra).findall(texto_norm))
         if matches > 0:
             tf = (matches * (k1 + 1.0)) / (matches + k1 * doc_len_ratio)
             bm25_total += float(peso) * tf
@@ -163,6 +182,7 @@ def avaliar_e_formatar_registro(
     termos_query: Optional[List[str]] = None,
     profile: Optional[DomainProfile] = None,
     score_minimo: float = 0.0,
+    termos_not: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     if not titulo or not titulo.strip():
         return []
@@ -175,6 +195,7 @@ def avaliar_e_formatar_registro(
         url=url,
         termos_query=termos_query,
         profile=profile,
+        termos_not=termos_not,
     )
 
     if not cols or score_bruto < score_minimo:

@@ -27,17 +27,10 @@ def consultar_openalex(
     params: Dict[str, Any] = {"search": query, "per-page": per_page}
     if settings.academic_email:
         params["mailto"] = settings.academic_email
-    if settings.openalex_api_key and not resilience.openalex_fallback_sem_chave:
-        params["api_key"] = settings.openalex_api_key
 
     headers = {"User-Agent": settings.user_agent}
     try:
         resp = requisicao_resiliente(url, params=params, headers=headers, timeout=settings.timeout_padrao)
-        if resp.status_code in (401, 403) and "api_key" in params:
-            resilience.openalex_fallback_sem_chave = True
-            params.pop("api_key", None)
-            resp = requisicao_resiliente(url, params=params, headers=headers, timeout=settings.timeout_padrao)
-
         if resp.status_code == 200:
             items = resp.json().get("results", [])
             for item in items:

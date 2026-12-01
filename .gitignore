@@ -16,8 +16,11 @@ __pycache__/
 *.log
 logs/
 output/
-output_demo/
 output_*/
-projeto_para_auditoria.txt
-output_teste/
-output*/
+pesquisas/
+
+# Arquivos temporários de auditoria / dump
+mapa.txt
+parte*.txt
+projeto*.txt
+.backup_auditoria*/

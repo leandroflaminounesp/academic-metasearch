@@ -1,5 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import shutil
 import sys
 import time
 import pandas as pd
@@ -13,6 +15,7 @@ from metasearch.storage import (
     carregar_dataframe_consolidado,
     exportar_resultados,
     inicializar_checkpoint_db,
+    limpar_resultados_pasta,
     obter_queries_ja_concluidas,
     obter_total_acumulado_sqlite,
     salvar_checkpoint_query,
@@ -26,12 +29,23 @@ def _ativar_cores_ansi_windows() -> None:
     try:
         import ctypes
         kernel32 = ctypes.windll.kernel32
-        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        handle = kernel32.GetStdHandle(-11)
         mode = ctypes.c_ulong()
         if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
-            kernel32.SetConsoleMode(handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            kernel32.SetConsoleMode(handle, mode.value | 0x0004)
     except Exception:
         pass
+
+
+def _fmt_tempo(segundos: float) -> str:
+    seg = max(0, int(segundos))
+    m, s = divmod(seg, 60)
+    h, m = divmod(m, 60)
+    if h > 0:
+        return f"{h:02d}h{m:02d}m"
+    if m > 0:
+        return f"{m:02d}m{s:02d}s"
+    return f"{s:02d}s"
 
 
 class BarraProgressoVisual:
@@ -49,54 +63,98 @@ class BarraProgressoVisual:
         self.total_apis = max(total_apis, 1)
         self.total_passos = self.total_queries * self.total_apis
         self.t_inicio = time.time()
+        self.t_inicio_query = self.t_inicio
         self.acumulado_sqlite = 0
         self.resilience = resilience
 
-    def atualizar(self, idx_query: int, idx_api: int, nome_api: str, eixo: str, acumulado: Optional[int] = None) -> None:
+    def iniciar_query(self, idx_query: int, eixo: str, query: str, nomes_apis: List[str]) -> None:
+        with self.resilience.console_lock():
+            self.t_inicio_query = time.time()
+            q_exib = query if len(query) <= 105 else (query[:102] + "...")
+            bases_str = ", ".join(nomes_apis)
+            if len(bases_str) > 95:
+                bases_str = bases_str[:92] + "..."
+            bloco_cab = (
+                f"\n{self.CINZA}{'─' * 78}{self.RESET}\n"
+                f"  {self.NEGRITO}[Query {idx_query}/{self.total_queries}]{self.RESET} "
+                f"Eixo: {self.CIANO}{eixo}{self.RESET}\n"
+                f"  {self.NEGRITO}Descritores:{self.RESET} {q_exib}\n"
+                f"  {self.NEGRITO}Bases ({len(nomes_apis)}):{self.RESET} {bases_str}\n"
+            )
+            sys.stdout.write(bloco_cab)
+            sys.stdout.flush()
+
+    def atualizar(
+        self,
+        idx_query: int,
+        idx_api: int,
+        nome_api: str,
+        eixo: str,
+        acumulado: Optional[int] = None,
+        total_apis_query: Optional[int] = None,
+    ) -> None:
         with self.resilience.console_lock():
             if acumulado is not None:
                 self.acumulado_sqlite = acumulado
-            passo_atual = ((idx_query - 1) * self.total_apis) + idx_api
+            tot_q_apis = max(total_apis_query or self.total_apis, 1)
+            passo_atual = ((idx_query - 1) * self.total_apis) + min(idx_api, self.total_apis)
             pct = min(100.0, (passo_atual / self.total_passos) * 100.0)
-            largura = 26
+            largura = 16
             preenchido = int(largura * pct / 100.0)
             cheio = "█" * preenchido
             vazio = "░" * (largura - preenchido)
 
-            decorrido = time.time() - self.t_inicio
-            vel = passo_atual / decorrido if decorrido > 0 else 0.0
-            restante_s = (self.total_passos - passo_atual) / vel if vel > 0 else 0.0
-            eta_m, eta_s = divmod(int(restante_s), 60)
-            eta_h, eta_m = divmod(eta_m, 60)
-            eta_str = f"{eta_h:02d}h{eta_m:02d}m" if eta_h > 0 else f"{eta_m:02d}m{eta_s:02d}s"
+            agora = time.time()
+            decorrido_q = max(agora - self.t_inicio_query, 0.01)
+            restante_q = (decorrido_q / max(idx_api, 1)) * max(tot_q_apis - idx_api, 0)
 
-            cb_ativas = self.total_apis - len(self.resilience.apis_desativadas)
-            linha = (
-                f"\r{self.LIMPAR_LINHA}"
-                f"{self.AMARELO}[{cheio}{self.CINZA}{vazio}{self.AMARELO}]{self.RESET} "
-                f"{self.NEGRITO}{self.AMARELO}{pct:5.1f}%{self.RESET} | "
-                f"Q: {self.CIANO}{idx_query}/{self.total_queries}{self.RESET} | "
-                f"API: {self.AMARELO}{nome_api[:18]:<18}{self.RESET} | "
-                f"Salvos: {self.VERDE}{self.acumulado_sqlite}{self.RESET} | "
-                f"ON: {cb_ativas} | ETA: {eta_str}"
-            )
+            decorrido_tot = max(agora - self.t_inicio, 0.01)
+            restante_tot = (decorrido_tot / max(passo_atual, 1)) * max(self.total_passos - passo_atual, 0)
+
+            cb_ativas = max(0, self.total_apis - len(self.resilience.apis_desativadas))
+            cols = shutil.get_terminal_size((120, 24)).columns
+
+            if cols >= 115:
+                linha = (
+                    f"\r{self.LIMPAR_LINHA}"
+                    f"  {self.AMARELO}[{cheio}{self.CINZA}{vazio}{self.AMARELO}]{self.RESET} "
+                    f"{self.NEGRITO}{pct:5.1f}%{self.RESET} | "
+                    f"Base: {self.CIANO}{nome_api[:14]:<14}{self.RESET} ({idx_api}/{tot_q_apis}) | "
+                    f"Salvos: {self.VERDE}{self.acumulado_sqlite}{self.RESET} | "
+                    f"Bases ativas: {cb_ativas}/{self.total_apis} | "
+                    f"Falta query: ~{_fmt_tempo(restante_q)} | Falta total: ~{_fmt_tempo(restante_tot)}"
+                )
+            else:
+                linha = (
+                    f"\r{self.LIMPAR_LINHA}"
+                    f" {self.AMARELO}[{cheio}{self.CINZA}{vazio}{self.AMARELO}]{self.RESET} "
+                    f"{pct:5.1f}% | {self.CIANO}{nome_api[:12]:<12}{self.RESET} ({idx_api}/{tot_q_apis}) | "
+                    f"Salvos:{self.VERDE}{self.acumulado_sqlite}{self.RESET} | "
+                    f"Ativas:{cb_ativas}/{self.total_apis} | "
+                    f"Q:~{_fmt_tempo(restante_q)} | Tot:~{_fmt_tempo(restante_tot)}"
+                )
             sys.stdout.write(linha)
             sys.stdout.flush()
 
     def finalizar_query(self, idx_query: int, eixo: str, novos: int, acumulado: int) -> None:
         with self.resilience.console_lock():
             self.acumulado_sqlite = acumulado
-            pct_q = (idx_query / self.total_queries) * 100.0
+            duracao_q = time.time() - self.t_inicio_query
             linha = (
                 f"\r{self.LIMPAR_LINHA}"
-                f"{self.VERDE}[OK]{self.RESET} QUERY {self.NEGRITO}[{idx_query}/{self.total_queries}]{self.RESET} "
-                f"({self.AMARELO}{pct_q:5.1f}%{self.RESET}) | "
-                f"EIXO: {self.CIANO}{eixo[:26]:<26}{self.RESET} | "
-                f"{self.VERDE}+{novos:<3} novos{self.RESET} | "
-                f"Total único: {self.NEGRITO}{self.AMARELO}{acumulado}{self.RESET}\n"
+                f"  {self.VERDE}[OK]{self.RESET} Query {self.NEGRITO}{idx_query}/{self.total_queries}{self.RESET} "
+                f"concluída em {duracao_q:.1f}s | "
+                f"Eixo: {self.CIANO}{eixo[:24]}{self.RESET} | "
+                f"{self.VERDE}+{novos} novos{self.RESET} | "
+                f"Total único salvo: {self.NEGRITO}{self.AMARELO}{acumulado}{self.RESET}\n"
             )
             sys.stdout.write(linha)
             sys.stdout.flush()
+
+
+def _resolver_nome_api(cod_api: str, func_api: Callable) -> str:
+    mod = sys.modules.get(func_api.__module__)
+    return getattr(mod, "NOME_API", cod_api)
 
 
 def _executar_api_thread(
@@ -107,17 +165,19 @@ def _executar_api_thread(
     resilience: ResilienceManager,
     profile: DomainProfile,
 ) -> Tuple[str, List[Dict[str, Any]]]:
-    if not resilience.deve_executar_api(cod_api):
+    api_id = _resolver_nome_api(cod_api, func_api)
+    if not resilience.deve_executar_api(api_id):
         return cod_api, []
-    if not resilience.tentar_registrar_query(cod_api, item_q.query_canonica):
+    if not resilience.tentar_registrar_query(api_id, item_q.query_canonica):
         return cod_api, []
 
-    with resilience.api_lock(cod_api):
-        if not resilience.deve_executar_api(cod_api):
+    with resilience.api_lock(api_id):
+        if not resilience.deve_executar_api(api_id):
             return cod_api, []
         try:
+            query_envio = item_q.queries_por_api.get(cod_api, item_q.query_canonica)
             novos = func_api(
-                item_q.query_canonica,
+                query_envio,
                 settings,
                 resilience,
                 profile,
@@ -125,7 +185,7 @@ def _executar_api_thread(
             )
             return cod_api, (novos or [])
         except Exception as exc:
-            resilience.registrar_log("ERRO", cod_api, item_q.query_canonica, "THREAD_EXC", 0, str(exc), 0.0)
+            resilience.registrar_log("ERRO", api_id, item_q.query_canonica, "THREAD_EXC", 0, str(exc), 0.0)
             return cod_api, []
 
 
@@ -136,16 +196,25 @@ def executar_pipeline(
     oai_endpoints: Optional[List[OaiEndpoint]] = None,
     apis_selecionadas: Optional[List[str]] = None,
     bloco: str = "geral",
+    limpar_antes: bool = False,
 ) -> pd.DataFrame:
     t_pipeline_inicio = time.time()
     prof = profile or DomainProfile()
-    resilience = ResilienceManager(log_path=settings.log_path, agrupar_por_query=True)
+
+    if limpar_antes:
+        limpar_resultados_pasta(settings.output_dir)
+
+    resilience = ResilienceManager(
+        log_path=settings.log_path,
+        agrupar_por_query=True,
+        log_mode="w" if limpar_antes else "a",
+    )
     inicializar_checkpoint_db(settings.db_path)
 
     nomes_apis = resolver_conectores(apis_selecionadas, bloco=bloco)
     pipeline_apis = [(nome, CONECTORES_DISPONIVEIS[nome]) for nome in nomes_apis if nome in CONECTORES_DISPONIVEIS]
-    if not pipeline_apis:
-        raise ValueError("Nenhum conector válido selecionado.")
+    if not pipeline_apis and not oai_endpoints:
+        raise ValueError("Nenhum conector ou repositório válido selecionado.")
 
     concluidas = obter_queries_ja_concluidas(settings.db_path)
     acumulado = obter_total_acumulado_sqlite(settings.db_path)
@@ -156,7 +225,7 @@ def executar_pipeline(
     )
     resilience.audit_logger.info("=" * 72)
 
-    if len(concluidas) == 0 and oai_endpoints:
+    if "OAI_PMH_BATCH" not in concluidas and oai_endpoints:
         termos_globais = sorted({t for q in queries for t in q.termos_chave})
         lote_oai = coletar_lote_oai_pmh_paralelo(oai_endpoints, settings, resilience, prof, termos_globais)
         if lote_oai:
@@ -164,38 +233,68 @@ def executar_pipeline(
                 settings.db_path, settings.csv_path, "OAI_PMH_BATCH", lote_oai, forcar_dump_csv=True
             )
 
-    progresso = BarraProgressoVisual(len(queries), len(pipeline_apis), resilience)
-    with ThreadPoolExecutor(max_workers=settings.max_workers) as executor:
-        for idx_q, item_q in enumerate(queries, start=1):
-            if item_q.query_canonica in concluidas:
-                progresso.atualizar(idx_q, len(pipeline_apis), "CHECKPOINT_SKIP", item_q.eixo, acumulado)
-                continue
+    if pipeline_apis:
+        nomes_selecionados = [nome for nome, _ in pipeline_apis]
+        assinatura_apis = ",".join(sorted(nomes_selecionados))
+        progresso = BarraProgressoVisual(len(queries), len(pipeline_apis), resilience)
+        with ThreadPoolExecutor(max_workers=settings.max_workers) as executor:
+            for idx_q, item_q in enumerate(queries, start=1):
+                checkpoint_key = f"{item_q.query_canonica} || apis={assinatura_apis}"
+                if checkpoint_key in concluidas:
+                    progresso.atualizar(idx_q, len(pipeline_apis), "CHECKPOINT_SKIP", item_q.eixo, acumulado)
+                    continue
 
-            resilience.iniciar_bloco_query()
-            registros_query: List[Dict[str, Any]] = []
-            futures = {
-                executor.submit(_executar_api_thread, nome, func, item_q, settings, resilience, prof): nome
-                for nome, func in pipeline_apis
-            }
+                apis_desta_query = [
+                    (nome, func)
+                    for nome, func in pipeline_apis
+                    if item_q.apis_alvo is None or nome in item_q.apis_alvo
+                ]
+                if not apis_desta_query:
+                    continue
 
-            concluidas_api = 0
-            for fut in as_completed(futures):
-                concluidas_api += 1
-                nome_done = futures[fut]
-                _, res = fut.result()
-                if res:
-                    registros_query.extend(res)
-                progresso.atualizar(idx_q, concluidas_api, nome_done, item_q.eixo, acumulado)
+                nomes_exec = [nome for nome, _ in apis_desta_query]
+                progresso.iniciar_query(idx_q, item_q.eixo, item_q.query_canonica, nomes_exec)
+                prof_query = replace(
+                    prof,
+                    termos_exclusao_query=list(prof.termos_exclusao_query) + list(item_q.termos_not),
+                )
+                resilience.iniciar_bloco_query()
+                registros_query: List[Dict[str, Any]] = []
+                futures = {
+                    executor.submit(_executar_api_thread, nome, func, item_q, settings, resilience, prof_query): nome
+                    for nome, func in apis_desta_query
+                }
 
-            dump_csv = (idx_q % settings.csv_flush_interval == 0) or (idx_q == len(queries))
-            novos, acumulado = salvar_checkpoint_query(
-                settings.db_path, settings.csv_path, item_q.query_canonica, registros_query, forcar_dump_csv=dump_csv
-            )
-            resilience.finalizar_bloco_query(
-                idx_q, len(queries), item_q.eixo, item_q.query_canonica,
-                bloco, [nome for nome, _ in pipeline_apis], novos, acumulado
-            )
-            progresso.finalizar_query(idx_q, item_q.eixo, novos, acumulado)
+                concluidas_api = 0
+                for fut in as_completed(futures):
+                    concluidas_api += 1
+                    nome_done = futures[fut]
+                    _, res = fut.result()
+                    if res:
+                        registros_query.extend(res)
+                    progresso.atualizar(
+                        idx_q,
+                        concluidas_api,
+                        nome_done,
+                        item_q.eixo,
+                        acumulado,
+                        total_apis_query=len(apis_desta_query),
+                    )
+
+                dump_csv = (idx_q % settings.csv_flush_interval == 0) or (idx_q == len(queries))
+                novos, acumulado = salvar_checkpoint_query(
+                    settings.db_path,
+                    settings.csv_path,
+                    checkpoint_key,
+                    registros_query,
+                    forcar_dump_csv=dump_csv,
+                    query_origem=item_q.eixo,
+                )
+                resilience.finalizar_bloco_query(
+                    idx_q, len(queries), item_q.eixo, item_q.query_canonica,
+                    bloco, nomes_exec, novos, acumulado
+                )
+                progresso.finalizar_query(idx_q, item_q.eixo, novos, acumulado)
 
     df_final = carregar_dataframe_consolidado(settings.db_path)
     exportar_resultados(df_final, settings.csv_path, settings.excel_path)

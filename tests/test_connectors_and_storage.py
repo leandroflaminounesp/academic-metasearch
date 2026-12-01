@@ -6,7 +6,6 @@ from metasearch.connectors.oai_pmh import coletar_lote_oai_pmh_paralelo
 from metasearch.connectors.oasisbr import consultar_oasisbr_ibict
 from metasearch.connectors.openalex import consultar_openalex
 from metasearch.connectors.scielo import consultar_scielo
-from metasearch.connectors.semantic_scholar import consultar_semantic_scholar
 from metasearch.loaders import DomainProfile, OaiEndpoint, QueryItem
 from metasearch.pipeline import executar_pipeline
 from metasearch.resilience import ResilienceManager
@@ -19,34 +18,8 @@ def _settings_teste(tmp_path) -> Settings:
 
 
 @patch("metasearch.resilience.requests.get")
-def test_semantic_scholar_nao_envia_header_chave_quando_vazia(mock_get, tmp_path):
+def test_openalex_consulta_aberta_sem_chave_api(mock_get, tmp_path):
     mock_get.return_value = MagicMock(
-        status_code=200,
-        json=lambda: {
-            "data": [{
-                "title": "Synthetic Open Science Paper",
-                "abstract": "Testing open science metadata.",
-                "year": 2025,
-                "venue": "Synthetic Journal",
-                "authors": [{"name": "Jane Doe"}],
-                "externalIds": {"DOI": "10.1234/s2"},
-            }]
-        },
-    )
-    settings = _settings_teste(tmp_path)
-    rm = ResilienceManager()
-    res = consultar_semantic_scholar("open science", settings, rm, DomainProfile(), ["open science"])
-
-    assert len(res) == 1
-    assert res[0]["Fonte_API"] == "03.SEMANTIC_SCHOLAR"
-    headers_enviados = mock_get.call_args.kwargs["headers"]
-    assert "x-api-key" not in headers_enviados
-
-
-@patch("metasearch.resilience.requests.get")
-def test_openalex_fallback_sem_chave_quando_chave_invalida(mock_get, tmp_path):
-    resp_401 = MagicMock(status_code=401, text="Unauthorized")
-    resp_200 = MagicMock(
         status_code=200,
         json=lambda: {
             "results": [{
@@ -59,16 +32,15 @@ def test_openalex_fallback_sem_chave_quando_chave_invalida(mock_get, tmp_path):
             }]
         },
     )
-    mock_get.side_effect = [resp_401, resp_200]
 
     settings = _settings_teste(tmp_path)
-    settings.openalex_api_key = "chave_invalida_sintetica"
     rm = ResilienceManager()
     res = consultar_openalex("open science", settings, rm, DomainProfile(), ["open science"])
 
-    assert rm.openalex_fallback_sem_chave is True
     assert len(res) == 1
     assert res[0]["Titulo"] == "OpenAlex Synthetic Study"
+    params_enviados = mock_get.call_args.kwargs["params"]
+    assert "api_key" not in params_enviados
 
 
 @patch("metasearch.resilience.requests.get")
@@ -157,7 +129,6 @@ def test_crossref_scielo_oasisbr_e_oai_pmh_sinteticos(mock_get, tmp_path):
 
 @patch("metasearch.resilience.requests.get")
 def test_pipeline_completo_deduplica_e_faz_checkpoint_sqlite(mock_get, tmp_path):
-    # Mesmo título retornado por 2 APIs diferentes -> deve deduplicar para 1 registro no SQLite
     def fake_get(url, **kwargs):
         if "crossref.org" in url:
             return MagicMock(
@@ -199,7 +170,6 @@ def test_pipeline_completo_deduplica_e_faz_checkpoint_sqlite(mock_get, tmp_path)
     assert settings.csv_path.exists()
     assert settings.log_path.exists()
 
-    # Segunda execução com a mesma query: não deve refazer requisições HTTP (usa checkpoint SQLite)
     mock_get.reset_mock()
     df2 = executar_pipeline(queries, settings, apis_selecionadas=["openalex", "crossref"])
     assert len(df2) == 1

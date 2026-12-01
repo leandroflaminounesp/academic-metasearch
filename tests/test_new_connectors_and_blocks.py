@@ -12,7 +12,6 @@ from metasearch.connectors.hal import consultar_hal_ccsd
 from metasearch.connectors.la_referencia import consultar_la_referencia
 from metasearch.connectors.oai_pmh import coletar_lote_oai_pmh_paralelo
 from metasearch.connectors.openaire import consultar_openaire
-from metasearch.connectors.semantic_scholar import consultar_semantic_scholar
 from metasearch.loaders import DomainProfile, OaiEndpoint, simplificar_query_doaj
 from metasearch.resilience import ResilienceManager
 from metasearch.storage import (
@@ -35,7 +34,7 @@ def test_organizacao_em_blocos_e_simplificacao_doaj():
     }
     assert "europe_pmc" in BLOCOS_CONECTORES["saude"]
     assert "eric" in BLOCOS_CONECTORES["educacao"]
-    assert "semantic_scholar" not in BLOCOS_CONECTORES["geral"]
+    assert "chaves" not in BLOCOS_CONECTORES
     assert "scielo" not in BLOCOS_CONECTORES["geral"]
     assert resolver_conectores(["crossref"], bloco="todos") == ["crossref"]
 
@@ -239,19 +238,6 @@ def test_novos_conectores_gerais_e_opcionais_sinteticos(mock_get, tmp_path):
         },
     )
     assert "doi.org" in consultar_datacite("open dataset", s, rm, prof, ["open dataset"])[0]["URL"]
-
-
-@patch("metasearch.resilience.requests.get")
-def test_semantic_scholar_faz_retry_apos_429(mock_get, tmp_path):
-    resp_429 = MagicMock(status_code=429, headers={}, text="Rate limited")
-    resp_200 = MagicMock(
-        status_code=200,
-        json=lambda: {"data": [{"title": "Retry OK", "abstract": "open science", "year": 2025, "authors": []}]},
-    )
-    mock_get.side_effect = [resp_429, resp_200]
-    res = consultar_semantic_scholar("open science", _settings_teste(tmp_path), ResilienceManager(), DomainProfile(), ["open science"])
-    assert len(res) == 1
-    assert mock_get.call_count == 2
 
 
 @patch("metasearch.resilience.requests.get")

@@ -6,11 +6,14 @@ import pytest
 
 from metasearch.loaders import (
     DomainProfile,
+    analisar_qualidade_queries,
     carregar_domain_profile,
     carregar_keywords_txt,
     carregar_oai_endpoints_txt,
+    criar_workspace_pesquisa,
     extrair_termos_de_query,
     gerar_modelo_keywords_txt,
+    normalizar_nome_pesquisa,
 )
 
 
@@ -79,10 +82,36 @@ def test_gerar_modelo_keywords_txt_protege_sobrescrita_e_valida_leitura(tmp_path
     assert destino.exists()
 
     queries = carregar_keywords_txt(destino)
-    assert len(queries) == 4
+    assert len(queries) == 6
 
     with pytest.raises(FileExistsError):
         gerar_modelo_keywords_txt(destino)
+
+    modelo_raiz = tmp_path / "DESCRITORES_MODELO.txt"
+    modelo_raiz.write_text("intocavel", encoding="utf-8")
+    with pytest.raises(ValueError):
+        gerar_modelo_keywords_txt(modelo_raiz, sobrescrever=True)
+
+
+def test_workspace_pesquisa_unica_e_aviso_inteligente(tmp_path):
+    with pytest.raises(ValueError):
+        normalizar_nome_pesquisa("DESCRITORES_MODELO.txt")
+    with pytest.raises(ValueError):
+        normalizar_nome_pesquisa("   ")
+
+    pasta, txt = criar_workspace_pesquisa("pesquisa um.txt", base_dir=tmp_path)
+    assert pasta == tmp_path / "pesquisa_um"
+    assert txt == pasta / "pesquisa_um.txt"
+    assert txt.exists()
+    assert len(carregar_keywords_txt(txt)) == 6
+
+    arq_restrito = tmp_path / "restrito.txt"
+    arq_restrito.write_text(
+        'EIXO | "inovação" AND "defesa" AND "offset" AND "santa maria" AND "brasil" AND site:ufsm.br\n',
+        encoding="utf-8",
+    )
+    avisos = analisar_qualidade_queries(carregar_keywords_txt(arq_restrito), bloco="geral")
+    assert len(avisos) >= 2
 
 
 def test_cli_gerar_txt_end_to_end(tmp_path):
@@ -97,4 +126,4 @@ def test_cli_gerar_txt_end_to_end(tmp_path):
     )
     assert destino.exists()
     assert "Modelo gerado com sucesso" in proc.stdout
-    assert len(carregar_keywords_txt(destino)) == 4
+    assert len(carregar_keywords_txt(destino)) == 6

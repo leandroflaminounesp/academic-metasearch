@@ -1,24 +1,25 @@
 project:
   name: academic-metasearch-engine
-  version: "1.2.0"
+  version: "1.3.0"
   track: "Trilha de Pesquisa"
   description: >
-    Motor federado de busca acadêmica multi-base com suporte a 18 plataformas
-    (Tier 1 100% abertas + Tier 2 com cadastro gratuito), taxonomia em 7 blocos,
-    cláusula de e-mail acadêmico para Polite Pool e enriquecimento Open Access.
+    Motor federado de busca acadêmica multi-base com suporte a 23 fontes
+    100% gratuitas e sem chave de API (17 bases de busca direta + 6 repositórios OAI-PMH),
+    construtor booleano guiado no terminal, revisão gramatical/tradução opcional,
+    adaptação por indexador e exportação em Excel/CSV e auditoria.
 
 execution:
   entrypoint: "main.py"
   python_min_version: "3.11"
   default_inputs:
-    keywords_file: "COMECAR_AQUI_BUSCA.txt"
+    keywords_file: "DESCRITORES_MODELO.txt"
     oai_endpoints_file: "data/oai_endpoints.example.txt"
     default_block: "geral"
   outputs:
-    sqlite_checkpoint: "output/checkpoint_busca.db"
-    csv_export: "output/resultados_busca.csv"
-    excel_export: "output/resultados_busca.xlsx"
-    audit_log: "output/auditoria_apis.log"
+    sqlite_checkpoint: "checkpoint_busca.db"
+    csv_export: "resultados_busca.csv"
+    excel_export: "resultados_busca.xlsx"
+    audit_log: "auditoria_apis.log"
     columns:
       - "ID_Registro"
       - "Fonte_API"
@@ -39,12 +40,6 @@ connectors:
     education_humanities: ["eric"]
     stem_preprints: ["arxiv", "hal", "datacite"]
     university_oai_pmh: ["unesp", "unicamp", "ipea", "redalyc", "clacso", "dialnet"]
-  tier_2_free_registration_keys:
-    - name: "semantic_scholar"
-      signup: "https://www.semanticscholar.org/product/api"
-    - name: "core"
-      signup: "https://core.ac.uk/services/api"
-  oa_resolver: "unpaywall"
 
 quality:
   test_runner: "pytest"

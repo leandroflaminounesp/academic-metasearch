@@ -88,10 +88,23 @@ def consultar_scielo(
                 revistas = doc.get("ta") or doc.get("fo") or ["SciELO"]
                 local = revistas[0] if isinstance(revistas, list) and revistas else str(revistas)
                 ano = (doc.get("da") or "")[:4]
+                ur_list = doc.get("ur") or []
+                link_direto = (
+                    next((u for u in ur_list if isinstance(u, str) and u.startswith("http")), "")
+                    if isinstance(ur_list, list)
+                    else ""
+                )
                 pid = doc.get("id") or ""
                 pid_clean = re.sub(r"^art-", "", pid).strip()
                 pid_clean = re.sub(r"-[a-z]{2,3}$", "", pid_clean)
-                link = f"https://www.scielo.br/j/scielo.php?script=sci_arttext&pid={pid_clean}" if pid_clean else ""
+                if link_direto:
+                    link = link_direto
+                elif pid_clean:
+                    link = f"https://www.scielo.br/scielo.php?script=sci_arttext&pid={pid_clean}"
+                elif doc.get("doi"):
+                    link = f"https://doi.org/{doc['doi']}"
+                else:
+                    link = ""
                 resultados.extend(
                     avaliar_e_formatar_registro(
                         titulo, resumo, autores_str, f"SciELO - {local}", ano, link,

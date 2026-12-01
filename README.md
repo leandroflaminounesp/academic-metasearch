@@ -1,112 +1,121 @@
 # Motor Federado de Busca Acadêmica (`academic-metasearch`)
 
-Ferramenta computacional modular em Python para consulta simultânea (metabusca) em múltiplos indexadores e repositórios acadêmicos **100% gratuitos e sem exigência de chave de API**, orientada por arquivos `.txt` externos de palavras-chave e organizada em blocos por área.
-
-* **Trilha de Atuação:** **Trilha de Pesquisa** (pipeline científico reprodutível para apoio à revisão bibliográfica sistemática).
+Ferramenta computacional modular em Python para metabusca simultânea em **23 fontes científicas 100% gratuitas e sem exigência de chave de API** (17 indexadores de busca direta + 6 repositórios universitários via OAI-PMH), equipada com **Construtor Booleano Guiado no terminal**, revisão gramatical, tradução paralela opcional para o Inglês, adaptação automática por indexador e exportação estruturada em **Excel (`.xlsx`)**, **CSV** e **Log de Auditoria**.
 
 ---
 
-## 1. Problema Resolvido e Relevância
-Pesquisadores e estudantes frequentemente precisam repetir manualmente as mesmas buscas em diversas bases acadêmicas (internacionais e brasileiras), enfrentando interfaces incompatíveis, limites de requisição, instabilidade de certificados em repositórios nacionais e grande volume de resultados duplicados.
+## 1. Visão Geral e Propósito
+Realizar revisões bibliográficas exige repetir buscas em diversas plataformas nacionais e internacionais, lidar com sintaxes incompatíveis entre portais, limites diferentes de caracteres e centenas de registros duplicados.
 
-Este projeto resolve esse gargalo unificando a consulta em uma única execução via linha de comando (CLI), com:
-* Entrada externa simples em arquivo **`.txt`** (agnóstica de tema);
-* Organização inteligente por **blocos** (`--bloco geral`, `saude`, `educacao`, `preprints`, `dados`, `brasil`, `todos`);
-* Execução concorrente com proteção de **Rate Limit** e **Circuit Breaker**;
-* Ranqueamento sintático-semântico via **BM25**;
-* Persistência incremental com retomada automática (**SQLite em WAL mode**) e exportação deduplicada (10 colunas) para **CSV** e **Excel (`.xlsx`)**.
-
----
-
-## 2. Arquitetura do Projeto
-
-~~~~text
-academic-metasearch/
-├── AGENTS.md                        # Harness: regras, limites e proteções para agentes de IA
-├── .github/skills/                  # Skills reutilizáveis para agentes no VS Code
-├── docs/specs/project_spec.md       # Especificação formal (Spec-Driven Development)
-├── data/
-│   ├── keywords.example.txt         # Entrada externa de palavras-chave (.txt)
-│   └── oai_endpoints.example.txt    # Repositórios OAI-PMH multidisciplinares configuráveis
-├── src/metasearch/
-│   ├── config.py                    # Configurações, delays e leitura segura de .env
-│   ├── loaders.py                   # Leitores de .txt, adaptação de queries e DomainProfile
-│   ├── resilience.py                # Rate limiter, Circuit Breaker, SSL fallback e logs
-│   ├── scoring.py                   # Motor BM25 genérico + camada extensível de domínio
-│   ├── storage.py                   # Checkpoint SQLite (WAL) e exportação CSV/Excel (10 colunas)
-│   ├── pipeline.py                  # Orquestrador multi-thread com barra de progresso e ETA
-│   └── connectors/                  # Conectores isolados por base acadêmica gratuita
-├── tests/                           # Suíte de testes unitários offline (pytest)
-├── main.py                          # CLI principal
-├── manifest.yaml                    # Manifesto de execução reprodutível
-└── requirements.txt                 # Dependências do projeto
-~~~~
+O **`academic-metasearch`** unifica todo esse processo em um assistente interativo no terminal:
+* Conduz a montagem booleana passo a passo (sem exigir conhecimento prévio de operadores, com geração combinatória e proteção contra perda de buscas);
+* Realiza correção ortográfica/acentuação em Português (preservando siglas como `ETEC`, `BNDES`, `UFSM`) e sugere **Lista Paralela Traduzida para o Inglês** via APIs públicas gratuitas;
+* Adapta e pré-visualiza a query enviada para cada indexador respeitando seus limites;
+* Deduplica e entrega tudo organizado em uma pasta exclusiva (`pesquisas/<nome>/`) com planilha Excel formatada, CSV e relatório completo de auditoria.
 
 ---
 
-## 3. Organização das Indexações por Blocos (100% Gratuitas)
+## 2. Instalação e Execução
 
-### Bloco 1 — Núcleo Geral Multidisciplinar (`--bloco geral`, ativo por padrão)
-Fontes estáveis, rápidas e 100% abertas sem exigência de chave:
-* **Globais:** `openalex`, `crossref`, `doaj`, `openaire`
-* **Brasil e América Latina:** `oasisbr` (IBICT), `bdtd` (IBICT Teses/Dissertações), `la_referencia`
-* **OAI-PMH configurável:** `REPOSITORIO_UNESP`, `REPOSITORIO_IPEA`, `RBI_UNICAMP`, `REDALYC`, `CLACSO`, `DIALNET`
+**Pré-requisito:** Python **3.11+** instalado no computador.
 
-### Bloco 2 — Blocos Especializados / Opcionais (`--bloco ...`)
-Acionáveis sob demanda sem poluir buscas gerais:
-* **`--bloco saude`**: adiciona `europe_pmc` (Saúde, Medicina e Ciências da Vida)
-* **`--bloco educacao`**: adiciona `eric` (Educação e Ensino)
-* **`--bloco preprints`**: `arxiv`, `hal`, `openaire`
-* **`--bloco dados`**: `datacite` (Datasets e DOIs abertos), `openaire`
-* **`--bloco brasil`**: `oasisbr`, `bdtd`, `la_referencia`, `scielo`
-* **`--bloco extras` / `--bloco todos`**: inclui `semantic_scholar` (sujeito a limite `429` sem chave opcional) e `scielo` (sujeito a proteção anti-bot do portal)
+### Passo 1 — Clonar, criar ambiente virtual e instalar dependências (1ª vez)
 
-### Bloco 3 — Excluídas do Projeto
-APIs pagas (`SerpApi`), fechadas/institucionais (`Scopus`), com chave obrigatória (`CORE`, `IEEE`, `Google Books`), scraping com risco jurídico/ToS (`LibGen`, `Sci-Hub`, `Lattes`) e fontes não-acadêmicas (`YouTube`).
+**Windows (PowerShell ou CMD):**
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
 
----
-
-## 4. Instalação e Execução
-
-~~~~bash
-# 1. Criar e ativar ambiente virtual isolado (Linux/WSL/Mac)
+**Linux, macOS ou WSL (Ubuntu):**
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-
-# 2. Instalar dependências
 pip install -r requirements.txt
+```
 
-# 3. (Opcional) Configurar e-mail de cortesia ou chaves gratuitas opcionais
-cp .env.example .env
+### Passo 2 — Iniciar o Motor de Busca
+Com o ambiente `.venv` ativado na raiz do projeto, execute:
+```bash
+python main.py
+```
 
-# 4. Executar o Núcleo Geral padrão
-python main.py --keywords data/keywords.example.txt
-~~~~
-
-### Exemplos de uso da CLI
-~~~~bash
-# Buscar no Núcleo Geral rápido (sem OAI-PMH)
-python main.py --keywords minhas_palavras.txt --bloco geral --no-oai
-
-# Buscar na área da Saúde (inclui Europe PMC)
-python main.py --keywords saude.txt --bloco saude --output-dir output_saude
-
-# Buscar na área de Educação (inclui ERIC)
-python main.py --keywords educacao.txt --bloco educacao --output-dir output_educacao
-
-# Gerar um novo .txt modelo autoexplicativo
-python main.py --gerar-txt minha_pesquisa.txt
-~~~~
+O assistente interativo verifica automaticamente sua conexão com a internet e conduz pelas etapas:
+1. **Seleção unificada de grupos, subgrupos ou bases individuais** (com filtragem numérica simples de todas as fontes ativas);
+2. **Identificação da pesquisa** (cria `pesquisas/<nome>/` com tudo isolado e sempre iniciado do zero);
+3. **Identificação acadêmica opcional** (e-mail institucional para *Polite Pool*);
+4. **Definição das buscas** pelo **Construtor Guiado no Terminal** (ou pelo **Modo Avançado** editando `<nome>.txt`);
+5. **Pré-visualização por indexador** (com opção de editar/excluir buscas geradas ou personalizar um indexador específico antes de disparar).
 
 ---
 
-## 5. Colunas Exportadas (CSV e Excel)
-A planilha final contém exatamente **10 colunas**:
-`ID_Registro` | `Fonte_API` | `Tokens_Capturados` | `Score_Confianca` | `Titulo` | `Autores` | `Veiculo_Repositorio` | `Ano` | `URL` | `Query_Origem`
+## 3. Fontes Integradas por Grupos e Subgrupos (Zero Chaves de API)
+
+| Grupo | Subgrupos / Escopo | Fontes incluídas |
+| :--- | :--- | :--- |
+| **`[1] geral`** *(9 bases)* | `1a` Globais Abertas / `1b` Brasil & LatAm | `openalex`, `crossref`, `doaj`, `openaire`, `zenodo`, `dataverse`, `la_referencia`, `bdtd`, `oasisbr` |
+| **`[2] brasil`** *(2 subgrupos)* | `2a` Portais Nacionais/LatAm / `2b` Repositórios OAI-PMH | `bdtd`, `oasisbr`, `brcris`, `la_referencia`, `scielo` + `REPOSITORIO_UNESP`, `REPOSITORIO_IPEA`, `RBI_UNICAMP`, `REDALYC`, `CLACSO`, `DIALNET` |
+| **`[3] saude`** *(4 bases)* | `3a` Saúde & Biomedicina / `3b` Apoio | `pubmed`, `europe_pmc`, `openalex`, `doaj` |
+| **`[4] educacao`** *(5 bases)* | `4a` Educação / `4b` Apoio Aberto | `eric`, `openalex`, `doaj`, `bdtd`, `oasisbr` |
+| **`[5] exatas`** *(4 bases)* | `5a` Preprints & Datasets / `5b` Apoio | `arxiv`, `hal`, `datacite`, `openalex` |
+| **`[6] todos`** *(23 fontes)* | Todas as 17 bases diretas + 6 OAI-PMH | Varredura completa unificada |
 
 ---
 
-## 6. Qualidade, Testes, IA e Ética (LGPD)
-* **Testes offline (`pytest -v`):** validam leitores, BM25, resiliência, blocos e conectores com dados sintéticos e *mocks* HTTP (`unittest.mock`).
-* **IA como Ferramenta vs. Componente:** A IA atuou apenas como ferramenta de desenvolvimento guiada por `AGENTS.md`, `.github/skills/` e `docs/specs/project_spec.md`. Não há LLM/ML em execução: o ranqueamento é determinístico via **BM25**.
-* **Segurança e LGPD:** Zero credenciais no código, logs mascarados e coleta restrita a metadados bibliográficos públicos.
+## 4. Estrutura do Projeto
+
+```text
+academic-metasearch/
+├── main.py                              # Ponto de entrada principal (assistente interativo e CLI)
+├── DESCRITORES_MODELO.txt               # Modelo raiz de referência com tabela de limites dos indexadores
+├── manifest.yaml                        # Manifesto de execução e metadados do projeto
+├── requirements.txt                     # Dependências Python enxutas
+├── AGENTS.md                            # Regras de arquitetura, segurança e qualidade
+├── docs/specs/project_spec.md           # Especificação técnica do sistema
+├── data/
+│   ├── keywords.example.txt             # Exemplo enxuto de descritores
+│   └── oai_endpoints.example.txt        # Lista configurável de repositórios universitários OAI-PMH
+├── src/metasearch/
+│   ├── config.py                        # Timeouts, delays e variáveis de execução
+│   ├── loaders.py                       # Leitores .txt, validação de nomes e modelo de descritores
+│   ├── translator.py                    # Correção ortográfica PT-BR (LanguageTool) e tradução PT->EN em cascata
+│   ├── query_builder.py                 # Construtor Booleano Guiado com análise combinatória e esgotamento
+│   ├── query_adapter.py                 # Adaptação de queries e limites individuais por indexador
+│   ├── resilience.py                    # Verificação de rede, rate limit, Circuit Breaker e log alinhado
+│   ├── scoring.py                       # Pontuação lexical BM25 (normalização de acentos e filtro NOT)
+│   ├── storage.py                       # Deduplicação em SQLite (WAL) e exportação CSV/Excel formatado
+│   ├── pipeline.py                      # Orquestrador paralelo multi-thread com progresso por query
+│   ├── interactive.py                   # Fluxo interativo guiado e pré-visualização por indexador
+│   └── connectors/                      # 17 conectores REST isolados + módulo OAI-PMH paralelo
+└── tests/                               # Suíte de testes unitários offline (pytest)
+```
+
+---
+
+## 5. Saídas Geradas (`pesquisas/<nome>/`)
+* **`resultados_busca.xlsx` e `resultados_busca.csv`** — tabela consolidada com **10 colunas**:
+  1. `ID_Registro`: identificador único (`ANO-HASH`).
+  2. `Fonte_API`: base que retornou o registro com melhor score.
+  3. `Tokens_Capturados`: descritores localizados no título/resumo (`KW:termo`) ou `Match_Indexador` (quando a base encontrou o texto completo/tag sem retornar o termo no título/resumo).
+  4. `Score_Confianca`: índice lexical BM25 (`0.0` a `1.0`).
+  5. `Titulo` | 6. `Autores` | 7. `Veiculo_Repositorio` | 8. `Ano` | 9. `URL` | 10. `Query_Origem` (eixo da busca).
+* **`auditoria_apis.log`** — relatório alinhado por consulta e resumo final com totais brutos, únicos e erros.
+* **`<nome>.txt`** — registro exato das expressões booleanas aprovadas na pesquisa.
+
+---
+
+## 6. Qualidade, Testes e Conformidade (LGPD)
+Para validar integralmente o sistema sem depender de internet (via *mocks* HTTP e dados sintéticos):
+```bash
+pytest -v
+```
+* **Privacidade e Ética:** coleta restrita a metadados bibliográficos públicos, zero credenciais no código e logs sanitizados.
+
+---
+
+## 7. Potencialidades e Adaptações Futuras
+A arquitetura modular foi preparada para expansões futuras sem reescrever o motor central:
+1. **Ampliação de Repositórios Universitários e Bases Gratuitas:** inclusão em massa de repositórios de universidades federais, estaduais, particulares e *think tanks* via `OAI-PMH` (organizados por esfera, UF e região), além de novas APIs abertas gratuitas (*DBLP*, *OSF Preprints*, *bioRxiv/medRxiv*, *PLOS*).
+2. **Novo Modelo de `Score_Confianca` e Avaliação Pré-Entrega do *Output*:** aperfeiçoamento do ranqueamento (peso maior no Título, verificação de cobertura real de blocos `AND`, testes dedicados de ordenação) e criação de uma etapa automática de auditoria/qualidade sobre a planilha gerada antes da entrega ao pesquisador.
+3. **Perfis Temáticos Externos (`DomainProfile`):** acoplamento via JSON para redes de autores (prosopografia), vocabulários controlados e filtros anti-ruído específicos.

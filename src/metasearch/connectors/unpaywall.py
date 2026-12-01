@@ -1,5 +1,4 @@
 from typing import Any, Dict, Optional
-import requests
 
 from metasearch.config import Settings
 from metasearch.resilience import requisicao_resiliente

@@ -7,31 +7,26 @@ from dotenv import load_dotenv
 
 @dataclass
 class Settings:
-    """Configurações de execução carregadas com segurança a partir de .env, CLI e prompt."""
+    """Configurações de execução (100% bases gratuitas e sem chave de API)."""
 
     academic_email: str = ""
-    openalex_api_key: str = ""
-    s2_api_key: str = ""
-    core_api_key: str = ""
 
     output_dir: Path = Path("output")
     max_workers: int = 8
     csv_flush_interval: int = 10
     score_minimo: float = 0.0
-    timeout_padrao: Tuple[int, int] = (5, 25)
-    timeout_oai: Tuple[int, int] = (3, 6)
+    timeout_padrao: Tuple[int, int] = (15, 40)
+    timeout_oai: Tuple[int, int] = (12, 30)
 
     delays: Dict[str, float] = field(
         default_factory=lambda: {
             "openalex": 0.15,
             "crossref": 0.25,
-            "semantic_scholar": 1.20,
-            "core": 1.00,
             "doaj": 0.80,
             "openaire": 0.50,
-            "hal": 0.50,
-            "oasisbr": 1.00,
-            "bdtd": 1.00,
+            "hal": 1.00,
+            "oasisbr": 1.50,
+            "bdtd": 1.50,
             "brcris": 1.00,
             "la_referencia": 1.00,
             "scielo": 1.50,
@@ -81,9 +76,6 @@ class Settings:
         email_final = (academic_email or os.getenv("ACADEMIC_EMAIL", "")).strip()
         return cls(
             academic_email=email_final,
-            openalex_api_key=os.getenv("OPENALEX_API_KEY", "").strip(),
-            s2_api_key=os.getenv("S2_API_KEY", "").strip(),
-            core_api_key=os.getenv("CORE_API_KEY", "").strip(),
             output_dir=Path(output_dir),
             max_workers=max_workers if max_workers is not None else env_workers,
             score_minimo=score_minimo if score_minimo is not None else 0.0,

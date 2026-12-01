@@ -9,6 +9,18 @@ from metasearch.scoring import avaliar_e_formatar_registro
 NOME_API = "07.OPENAIRE"
 
 
+def _extrair_texto_oaf(campo: Any) -> str:
+    if campo is None:
+        return ""
+    if isinstance(campo, list):
+        partes = [_extrair_texto_oaf(x) for x in campo]
+        return " ".join(p for p in partes if p)
+    if isinstance(campo, dict):
+        val = campo.get("$")
+        return str(val).strip() if val is not None else ""
+    return str(campo).strip()
+
+
 def consultar_openaire(
     query: str,
     settings: Settings,
@@ -46,27 +58,22 @@ def consultar_openaire(
 
                 tn = entity.get("title")
                 if isinstance(tn, list) and tn:
-                    titulo = tn[0].get("$", "") if isinstance(tn[0], dict) else str(tn[0])
-                elif isinstance(tn, dict):
-                    titulo = tn.get("$", "")
+                    titulo = _extrair_texto_oaf(tn[0])
                 else:
-                    titulo = str(tn or "")
+                    titulo = _extrair_texto_oaf(tn)
 
-                dn = entity.get("description")
-                if isinstance(dn, list):
-                    resumo = " ".join(d.get("$", "") if isinstance(d, dict) else str(d) for d in dn)
-                elif isinstance(dn, dict):
-                    resumo = dn.get("$", "")
-                else:
-                    resumo = str(dn or "")
+                resumo = _extrair_texto_oaf(entity.get("description"))
 
                 cn = entity.get("creator") or []
-                if isinstance(cn, dict):
+                if not isinstance(cn, list):
                     cn = [cn]
-                autores_str = "; ".join(c.get("$", "") if isinstance(c, dict) else str(c) for c in cn if c)
+                autores_limpos = [_extrair_texto_oaf(c) for c in cn if c is not None]
+                autores_str = "; ".join(a for a in autores_limpos if a)
 
                 dt = entity.get("dateofacceptance") or {}
-                ano = (dt.get("$", "") if isinstance(dt, dict) else str(dt or ""))[:4]
+                if isinstance(dt, list):
+                    dt = dt[0] if dt else {}
+                ano = _extrair_texto_oaf(dt)[:4]
 
                 children = (entity.get("children") or {}).get("instance") or []
                 if isinstance(children, dict):
@@ -79,7 +86,7 @@ def consultar_openaire(
                     if isinstance(webres, dict):
                         webres = [webres]
                     for w in webres:
-                        u = (w.get("url") or {}).get("$", "") if isinstance(w, dict) else ""
+                        u = _extrair_texto_oaf(w.get("url")) if isinstance(w, dict) else ""
                         if u:
                             link = u
                             break

@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, patch
 from metasearch.config import Settings
 from metasearch.connectors import BLOCOS_CONECTORES, resolver_conectores
 from metasearch.connectors.brcris import consultar_brcris_ibict
-from metasearch.connectors.core import consultar_core_api
 from metasearch.connectors.dataverse import consultar_dataverse
 from metasearch.connectors.pubmed import consultar_pubmed
 from metasearch.connectors.unpaywall import resolver_acesso_aberto_unpaywall
@@ -21,18 +20,19 @@ def _settings(tmp_path) -> Settings:
 
 def test_taxonomia_completa_e_bloco_todos():
     assert "todos" in BLOCOS_CONECTORES
-    assert "chaves" in BLOCOS_CONECTORES
+    assert "chaves" not in BLOCOS_CONECTORES
     assert "brasil" in BLOCOS_CONECTORES
-    assert "brcris" in BLOCOS_CONECTORES["brasil"]
+    assert "bdtd" in BLOCOS_CONECTORES["brasil"]
     assert "pubmed" in BLOCOS_CONECTORES["saude"]
     assert "zenodo" in BLOCOS_CONECTORES["geral"]
     assert "dataverse" in BLOCOS_CONECTORES["geral"]
 
     todos = resolver_conectores(bloco="todos")
-    assert len(todos) >= 18
+    assert len(todos) == 14
     assert "pubmed" in todos
     assert "zenodo" in todos
-    assert "core" in todos
+    assert "core" not in todos
+    assert "semantic_scholar" not in todos
 
 
 @patch("metasearch.resilience.requests.get")
@@ -76,25 +76,6 @@ def test_pubmed_zenodo_dataverse_brcris_sinteticos(mock_get, tmp_path):
     res_br = consultar_brcris_ibict("estudo", s, rm, prof, ["estudo"])
     assert len(res_br) == 1
     assert "brcris.ibict.br" in res_br[0]["URL"]
-
-
-@patch("metasearch.resilience.requests.get")
-def test_core_com_e_sem_chave(mock_get, tmp_path):
-    s = _settings(tmp_path)
-    rm = ResilienceManager()
-    prof = DomainProfile()
-
-    # Sem chave: gera aviso no log e retorna vazio limpo
-    assert consultar_core_api("teste", s, rm, prof, ["teste"]) == []
-
-    # Com chave
-    s.core_api_key = "chave_fake_teste"
-    mock_get.return_value = MagicMock(
-        status_code=200,
-        json=lambda: {"results": [{"title": "CORE Article", "yearPublished": "2024", "doi": "10.1000/core"}]},
-    )
-    res_core = consultar_core_api("teste", s, rm, prof, ["teste"])
-    assert len(res_core) == 1
 
 
 @patch("metasearch.resilience.requests.get")

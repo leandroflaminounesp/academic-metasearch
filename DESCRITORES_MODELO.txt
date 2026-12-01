@@ -1,0 +1,30 @@
+# ==============================================================================
+# MODO AVANÇADO (.TXT) — ALTERE NO FINAL E SALVE (Ctrl + S)
+# ==============================================================================
+# Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
+# Operadores: "frase exata" | AND | OR | NOT | ( ... )
+# ------------------------------------------------------------------------------
+# TABELA DE LIMITES DOS INDEXADORES (referência rápida)
+# ------------------------------------------------------------------------------
+#  Indexador         | Máx. Caracteres | Máx. Blocos | Sintaxe
+#  ------------------+-----------------+-------------+--------------------------
+#  DOAJ              | ~120 chars      | 4 blocos    | Booleana compacta (URL)
+#  PubMed / arXiv    | ~150 chars      | 2 a 3       | Texto livre
+#  ERIC              | ~160 chars      | 2 a 3       | Texto livre
+#  Crossref/OpenAIRE | ~180 chars      | 2 a 4       | Texto livre
+#  EuropePMC/DataCt  | ~180 chars      | 2 a 4       | Texto livre
+#  SciELO            | ~180 chars      | 2 a 4       | Booleana simples
+#  Zenodo/Dataverse  | ~200 chars      | 2 a 5       | Booleana (sem ':' ou '/')
+#  BDTD/Oasis/BrCris | ~200 chars      | 2 a 4       | Booleana simples (PT)
+#  LA Referencia     | ~200 chars      | 2 a 4       | Booleana simples (PT/ES)
+#  HAL / OpenAlex    | ~220-250 chars  | 2 a 6       | Booleana completa
+# ==============================================================================
+# >>> ALTERE AQUI EMBAIXO COM OS SEUS DESCRITORES E SALVE (Ctrl + S) <<<
+# ==============================================================================
+
+TEMA_2_TERMOS | "open science" AND "reproducibility"
+TEMA_3_TERMOS | ("smart cities" OR "cidades inteligentes") AND "governance"
+TEMA_4_TERMOS | ("industry 4.0" OR "indústria 4.0") AND "supply chain" AND "SMEs"
+TEMA_5_TERMOS | ("higher education" OR "ensino superior") AND "AI" AND "ethics" NOT "games"
+TEMA_6_TERMOS | ("energy transition" OR "energia solar") AND ("policy" OR "innovation") AND "brazil" NOT "oil"
+TEMA_LIMITE_120 | ("defense industrial base" OR "indústria de defesa") AND ("technology transfer" OR "offset") AND "innovation"

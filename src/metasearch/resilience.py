@@ -1,3 +1,6 @@
+import socket
+import urllib3.util.connection as urllib3_cn
+urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -15,16 +18,22 @@ LIMITE_FALHAS_TRANSITORIAS: int = 6
 
 
 def sanitizar_detalhe(texto: Any) -> str:
-    """Remove quebras de linha e mascara eventuais tokens em mensagens de erro/log."""
+    """Remove quebras de linha, mascara tokens e resume telas anti-bot/Next.js."""
     limpo = re.sub(r"\s+", " ", str(texto or "")).strip()
     limpo = re.sub(r"(api_key|x-api-key)=([^&\s]+)", r"\1=***", limpo, flags=re.IGNORECASE)
+    limpo = re.sub(r"(Bearer)\s+[^\s]+", r"\1 ***", limpo, flags=re.IGNORECASE)
+    low = limpo.lower()
+    if any(k in low for k in ("establishing a secure connection", "anubis", "not a bot", "just a moment", "cloudflare")):
+        return "Proteção anti-bot (Cloudflare/Anubis) ativa na plataforma; artigos indexados via OpenAlex/Crossref/DOAJ"
+    if "<!doctype html" in low and "next-head" in low:
+        return "Portal web migrado para Next.js (API antiga descontinuada); cobertura mantida via BDTD e Oasisbr"
     return limpo[:160]
 
 
 class ResilienceManager:
     """Controla rate limit, circuit breaker, buffer por query e relatório final de auditoria."""
 
-    def __init__(self, log_path: Optional[Path] = None, agrupar_por_query: bool = False):
+    def __init__(self, log_path: Optional[Path] = None, agrupar_por_query: bool = False, log_mode: str = "a"):
         self._lock_global = threading.Lock()
         self._lock_console = threading.Lock()
         self._api_locks: Dict[str, threading.Lock] = defaultdict(threading.Lock)
@@ -46,7 +55,7 @@ class ResilienceManager:
         self.audit_logger.propagate = False
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            handler = logging.FileHandler(log_path, mode="a", encoding="utf-8")
+            handler = logging.FileHandler(log_path, mode=log_mode, encoding="utf-8")
             handler.setFormatter(
                 logging.Formatter("%(asctime)s | %(levelname)-7s | %(message)s", "%Y-%m-%d %H:%M:%S")
             )
@@ -123,7 +132,7 @@ class ResilienceManager:
                         self.audit_logger.error(msg)
 
             self.audit_logger.info(
-                f"SUBTOTAL QUERY [{idx_q}/{total_q}] -> +{novos} novos unicos | Total SQLite: {total_acumulado}"
+                f"SUBTOTAL QUERY [{idx_q}/{total_q}] -> +{novos:02d} novos unicos | Total SQLite: {total_acumulado}"
             )
             self.audit_logger.info("-" * 72)
 
@@ -134,9 +143,15 @@ class ResilienceManager:
         except (ValueError, TypeError):
             codigo_num = None
 
-        if codigo_num in (200, 202) and (
+        eh_antibot_html = (
             "not a bot" in info_low
             or "anubis" in info_low
+            or "establishing a secure connection" in info_low
+            or "just a moment" in info_low
+            or "cloudflare" in info_low
+        )
+        if codigo_num in (200, 202) and (
+            eh_antibot_html
             or "<!doctype html" in info_low
             or "<html" in info_low
         ):
@@ -169,11 +184,15 @@ class ResilienceManager:
         elapsed: float = 0.0,
     ) -> None:
         detalhe_limpo = sanitizar_detalhe(detalhe)
-        q_curta = (query[:55] + "...") if len(query) > 58 else query
+        q_curta = (query[:33] + "...") if len(query) > 36 else query
+        q_col = f"'{q_curta}'"
+        ok_val = 0 if status != "SUCESSO" else int(qtd_aprovados)
+        tempo_val = 0.0 if status != "SUCESSO" else float(elapsed)
+        ok_col = f"{ok_val:02d}"
         msg = (
             f"API: {api_nome:<20} | STATUS: {status:<8} | HTTP: {str(http_code):<11} | "
-            f"OK: {qtd_aprovados:<3} | TEMPO: {elapsed:>5.2f}s | "
-            f"QUERY: '{q_curta}' | INFO: {detalhe_limpo}"
+            f"OK: {ok_col:<3} | TEMPO: {tempo_val:>6.2f}s | "
+            f"QUERY: {q_col:<38} | INFO: {detalhe_limpo}"
         )
         with self._lock_global:
             if status == "SUCESSO":
@@ -202,6 +221,7 @@ class ResilienceManager:
             total_bruto = sum(self.contagem_ok_por_api.values())
             itens = sorted(self.contagem_ok_por_api.items())
             erros_itens = sorted(self.erros_por_api.items())
+            total_erros = sum(len(lista_err) for _, lista_err in erros_itens)
             cb_off = sorted(self.apis_desativadas)
             m, s = divmod(int(elapsed_total), 60)
             h, m = divmod(m, 60)
@@ -213,19 +233,22 @@ class ResilienceManager:
             self.audit_logger.info("1) REGISTROS APROVADOS POR INDEXACAO (SUCESSO):")
             if itens:
                 for api_nome, qtd in itens:
-                    self.audit_logger.info(f"  - {api_nome:<22}: {qtd} registros aprovados")
+                    self.audit_logger.info(f"  - {api_nome:<22}: {qtd:02d} registros aprovados")
             else:
                 self.audit_logger.info("  (Nenhuma nova requisicao executada; dados carregados do checkpoint)")
             self.audit_logger.info("-" * 72)
             self.audit_logger.info(f"TOTAL BRUTO SOMADO (todas as indexacoes) : {total_bruto}")
             self.audit_logger.info(f"TOTAL UNICO CONSOLIDADO (SQLite/CSV/XLSX): {total_unicos}")
+            self.audit_logger.info(f"TOTAL DE ERROS E AVISOS NA SESSAO        : {total_erros}")
             self.audit_logger.info("-" * 72)
             self.audit_logger.info("2) ERROS E AVISOS OCORRIDOS NA SESSAO (CONSOLIDADO FINAL):")
             if erros_itens:
                 for api_nome, lista_err in erros_itens:
                     ultimo = lista_err[-1]
                     cb_flag = " [DESATIVADA PELO CIRCUIT BREAKER]" if api_nome in cb_off else ""
-                    self.audit_logger.warning(f"  - {api_nome:<22}: {len(lista_err)} falha(s){cb_flag} | Ultimo: {ultimo}")
+                    self.audit_logger.warning(
+                        f"  - {api_nome:<22}: {len(lista_err):02d} falha(s){cb_flag} | Ultimo: {ultimo}"
+                    )
             else:
                 self.audit_logger.info("  Nenhum erro ou aviso registrado nesta execucao!")
             self.audit_logger.info("-" * 72)
@@ -237,10 +260,38 @@ def requisicao_resiliente(
     url: str,
     params: Optional[Dict[str, Any]] = None,
     headers: Optional[Dict[str, Any]] = None,
-    timeout: Tuple[int, int] = (5, 25),
+    timeout: Tuple[int, int] = (12, 35),
 ) -> requests.Response:
-    """Executa GET com fallback SSL controlado para repositorios institucionais."""
-    try:
-        return requests.get(url, params=params, headers=headers, timeout=timeout, verify=True)
-    except requests.exceptions.SSLError:
-        return requests.get(url, params=params, headers=headers, timeout=timeout, verify=False)
+    """Executa GET com fallback SSL controlado e 1 retentativa em timeout/queda transitória."""
+    ultimo_erro: Optional[Exception] = None
+    for tentativa in range(2):
+        try:
+            try:
+                return requests.get(url, params=params, headers=headers, timeout=timeout, verify=True)
+            except requests.exceptions.SSLError:
+                return requests.get(url, params=params, headers=headers, timeout=timeout, verify=False)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            ultimo_erro = exc
+            if tentativa == 0:
+                time.sleep(1.2)
+                continue
+            raise
+    assert ultimo_erro is not None
+    raise ultimo_erro
+
+
+
+def verificar_conexao_internet(timeout: float = 3.0) -> Tuple[bool, str]:
+    """Verifica rapidamente se há conexão ativa com a internet para consultar as APIs."""
+    alvos = (
+        ("OpenAlex", "https://api.openalex.org/works?per-page=1"),
+        ("Crossref", "https://api.crossref.org/works?rows=1"),
+    )
+    for nome, url in alvos:
+        try:
+            resp = requests.get(url, timeout=timeout)
+            if resp.status_code < 500:
+                return True, f"Conexão ativa ({nome} acessível)"
+        except Exception:
+            continue
+    return False, "Sem conexão com a internet ou APIs inacessíveis no momento"
