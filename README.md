@@ -84,7 +84,8 @@ academic-metasearch/
 ├── .agents/skills/                      # Skills de resiliência, auditoria E01–E08, QA/Spec e estratégia
 ├── docs/
 │   ├── specs/project_spec.md            # Especificação técnica e casos de erro (E01–E08)
-│   └── GUIA_E_CASO_DE_USO.md            # Tradução acessível das dificuldades reais e caso de uso
+│   ├── GUIA_E_CASO_DE_USO.md            # Tradução acessível das dificuldades reais, caso de uso e limites
+│   └── ROTEIRO_PITCH.md                 # Roteiro cronometrado do vídeo (4–8 min) e respostas ao projeto.txt
 ├── data/
 │   ├── keywords.example.txt             # Exemplo enxuto de descritores
 │   └── oai_endpoints.example.txt        # Lista configurável de repositórios universitários OAI-PMH
