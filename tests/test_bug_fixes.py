@@ -324,3 +324,41 @@ def test_requisicao_resiliente_faz_retry_apos_timeout(mock_get, _mock_sleep):
     resp = requisicao_resiliente("https://oasisbr.ibict.br/vufind/api/v1/search")
     assert resp.status_code == 200
     assert mock_get.call_count == 2
+
+def test_auditoria_gera_guia_diagnostico_e03_em_timeout(tmp_path):
+    log_file = tmp_path / "audit_diag.log"
+    rm = ResilienceManager(log_path=log_file, agrupar_por_query=True)
+    rm.iniciar_bloco_query()
+    rm.registrar_log("ERRO", "21.OASISBR_IBICT", "q1", "EXCECAO", 0, "ReadTimeout simulado", 5.0)
+    rm.finalizar_bloco_query(1, 1, "EIXO_1", "q1", "geral", ["oasisbr"], 0, 0)
+    rm.registrar_resumo_final(total_unicos=0, elapsed_total=5.0)
+
+    conteudo = log_file.read_text(encoding="utf-8")
+    assert "3) DIAGNOSTICO E COMO AGIR" in conteudo
+    assert "[E03 - INSTABILIDADE DE REDE/TIMEOUT]" in conteudo
+
+
+@patch("metasearch.resilience.requests.get")
+def test_pipeline_aplica_not_comum_no_lote_oai_pmh(mock_get, tmp_path):
+    from metasearch.loaders import OaiEndpoint
+    xml_id = '<?xml version="1.0" encoding="UTF-8"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><Identify/></OAI-PMH>'
+    xml_rec = """<?xml version="1.0" encoding="UTF-8"?>
+    <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <ListRecords>
+        <record><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/">
+          <dc:title>Open Science and Video Game Study</dc:title>
+          <dc:description>open science simulation</dc:description>
+          <dc:creator>Autor</dc:creator>
+          <dc:date>2025</dc:date>
+          <dc:identifier>https://repo.br/2</dc:identifier>
+        </oai_dc:dc></metadata></record>
+      </ListRecords>
+    </OAI-PMH>"""
+    mock_get.side_effect = [MagicMock(status_code=200, text=xml_id), MagicMock(status_code=200, text=xml_rec)]
+    s = _settings(tmp_path)
+    q = [QueryItem(eixo="EIXO", query_canonica="open science NOT game", termos_chave=["open science"], termos_not=["game"])]
+    df = executar_pipeline(
+        q, s, oai_endpoints=[OaiEndpoint(codigo="UNI_SP", url="https://repo.br/oai")],
+        apis_selecionadas=[], bloco="2b", limpar_antes=True
+    )
+    assert len(df) == 0

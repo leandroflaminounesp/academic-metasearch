@@ -143,7 +143,7 @@ def exibir_boas_vindas(online: bool, status_rede: str) -> None:
 {_lin_sub("4a", "Educação (ERIC)", ", ".join(SUBGRUPOS_CONECTORES["4a"]["apis"]))}
 {_lin_sub("4b", "Apoio Aberto", ", ".join(SUBGRUPOS_CONECTORES["4b"]["apis"]))}
 
-  * {A}[5] exatas{R}   (4 bases)    — Computação, engenharias, física, preprints e datasets:
+  * {A}[5] exatas{R}   (3 bases)    — Computação, engenharias, física, preprints e datasets:
 {_lin_sub("5a", "Preprints & Datasets", ", ".join(SUBGRUPOS_CONECTORES["5a"]["apis"]))}
 {_lin_sub("5b", "Apoio Multidisciplinar", ", ".join(SUBGRUPOS_CONECTORES["5b"]["apis"]))}
 
@@ -151,8 +151,9 @@ def exibir_boas_vindas(online: bool, status_rede: str) -> None:
 
 
   {C}Nota:{R} Bases globais (OpenAlex, Crossref, DOAJ) também cobrem revistas indexadas no SciELO;
-        BDTD/Oasisbr/BrCris cobrem teses brasileiras. Na etapa seguinte você pode filtrar por
-        indexação específica pelos números ou escolher uma base individual diretamente!
+        BDTD e Oasisbr cobrem teses e dissertações brasileiras (conectores legados como SciELO,
+        BrCris e HAL continuam disponíveis via CLI com --apis). Na etapa seguinte você pode
+        filtrar pelos números ou escolher uma base individual diretamente!
 """)
 
 

@@ -216,6 +216,50 @@ class ResilienceManager:
         if not query.startswith("OAI_PMH:"):
             self.registrar_resultado_api(api_nome, http_code, detalhe_limpo)
 
+    def _gerar_diagnosticos_spec(
+        self,
+        erros_itens: List[Tuple[str, List[str]]],
+        cb_off: List[str],
+        total_bruto: int,
+        houve_execucao: bool,
+    ) -> List[str]:
+        """Mapeia falhas da sessao para a taxonomia E01..E08 de docs/specs/project_spec.md."""
+        dicas: List[str] = []
+        texto_erros = " ".join(err.lower() for _, lista in erros_itens for err in lista)
+        if any(k in texto_erros for k in ("403", "401", "anti-bot", "cloudflare", "anubis", "next.js")):
+            dicas.append(
+                "[E01 - BLOQUEIO/ANTI-BOT] Portal com protecao anti-bot ou acesso restrito; use fontes abertas redundantes (OpenAlex/Crossref/DOAJ)."
+            )
+        if "429" in texto_erros:
+            dicas.append(
+                "[E02 - RATE LIMIT HTTP 429] Limite de requisicoes atingido; aguarde alguns minutos ou aumente 'delays' em config.py."
+            )
+        if any(k in texto_erros for k in ("timeout", "ssl", "connection", "excecao", "err")):
+            dicas.append(
+                "[E03 - INSTABILIDADE DE REDE/TIMEOUT] Queda ou lentidao no servidor remoto; voce pode reexecutar com '--retomar'."
+            )
+        if any(k in texto_erros for k in ("400", "414", "422")):
+            dicas.append(
+                "[E04 - SINTAXE/TAMANHO DE QUERY] Expressao longa ou operador nao aceito; ajuste no passo de Pre-Visualizacao por Indexador."
+            )
+        if "404" in texto_erros:
+            dicas.append(
+                "[E05 - ENDPOINT INDISPONIVEL] Rota de API alterada na origem; utilize conector alternativo do grupo."
+            )
+        if "identify falhou" in texto_erros:
+            dicas.append(
+                "[E06 - OAI-PMH INACESSIVEL] Repositorio nao respondeu ao 'Identify'; o motor abortou 'ListRecords' para evitar travamento."
+            )
+        if cb_off:
+            dicas.append(
+                f"[CIRCUIT BREAKER ATIVO] Base(s) pausada(s) apos falhas seguidas ({', '.join(cb_off)}) para proteger o tempo da busca."
+            )
+        if total_bruto == 0 and houve_execucao and not erros_itens:
+            dicas.append(
+                "[E08 - ZERO RESULTADOS COM HTTP 200] As APIs responderam, mas nada casou; reduza blocos AND ou ative a lista em Ingles."
+            )
+        return dicas
+
     def registrar_resumo_final(self, total_unicos: int, elapsed_total: float) -> None:
         with self._lock_global:
             total_bruto = sum(self.contagem_ok_por_api.values())
@@ -251,6 +295,17 @@ class ResilienceManager:
                     )
             else:
                 self.audit_logger.info("  Nenhum erro ou aviso registrado nesta execucao!")
+            diagnosticos = self._gerar_diagnosticos_spec(
+                erros_itens=erros_itens,
+                cb_off=cb_off,
+                total_bruto=total_bruto,
+                houve_execucao=bool(itens),
+            )
+            if diagnosticos:
+                self.audit_logger.info("-" * 72)
+                self.audit_logger.info("3) DIAGNOSTICO E COMO AGIR (REFERENCIA PROJECT_SPEC E01-E08):")
+                for diag in diagnosticos:
+                    self.audit_logger.info(f"  * {diag}")
             self.audit_logger.info("-" * 72)
             self.audit_logger.info(f"TEMPO TOTAL DA EXECUCAO                  : {tempo_str}")
             self.audit_logger.info("=" * 72)

@@ -227,7 +227,16 @@ def executar_pipeline(
 
     if "OAI_PMH_BATCH" not in concluidas and oai_endpoints:
         termos_globais = sorted({t for q in queries for t in q.termos_chave})
-        lote_oai = coletar_lote_oai_pmh_paralelo(oai_endpoints, settings, resilience, prof, termos_globais)
+        termos_not_comuns = (
+            sorted(set.intersection(*(set(q.termos_not) for q in queries)))
+            if queries
+            else []
+        )
+        prof_oai = replace(
+            prof,
+            termos_exclusao_query=list(prof.termos_exclusao_query) + termos_not_comuns,
+        )
+        lote_oai = coletar_lote_oai_pmh_paralelo(oai_endpoints, settings, resilience, prof_oai, termos_globais)
         if lote_oai:
             _, acumulado = salvar_checkpoint_query(
                 settings.db_path, settings.csv_path, "OAI_PMH_BATCH", lote_oai, forcar_dump_csv=True

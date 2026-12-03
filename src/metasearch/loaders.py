@@ -45,11 +45,13 @@ TEMPLATE_KEYWORDS_TXT = """# ===================================================
 #  ERIC              | ~160 chars      | 2 a 3       | Texto livre
 #  Crossref/OpenAIRE | ~180 chars      | 2 a 4       | Texto livre
 #  EuropePMC/DataCt  | ~180 chars      | 2 a 4       | Texto livre
-#  SciELO            | ~180 chars      | 2 a 4       | Booleana simples
+#  SciELO (legado)   | ~180 chars      | 2 a 4       | Booleana simples (--apis)
 #  Zenodo/Dataverse  | ~200 chars      | 2 a 5       | Booleana (sem ':' ou '/')
-#  BDTD/Oasis/BrCris | ~200 chars      | 2 a 4       | Booleana simples (PT)
+#  BDTD / Oasisbr    | ~200 chars      | 2 a 4       | Booleana simples (PT)
+#  BrCris (legado)   | ~200 chars      | 2 a 4       | Booleana simples (--apis)
 #  LA Referencia     | ~200 chars      | 2 a 4       | Booleana simples (PT/ES)
-#  HAL / OpenAlex    | ~220-250 chars  | 2 a 6       | Booleana completa
+#  OpenAlex          | ~250 chars      | 2 a 6       | Booleana completa
+#  HAL (legado)      | ~220 chars      | 2 a 6       | Booleana completa (--apis)
 # ==============================================================================
 # >>> ALTERE AQUI EMBAIXO COM OS SEUS DESCRITORES E SALVE (Ctrl + S) <<<
 # ==============================================================================

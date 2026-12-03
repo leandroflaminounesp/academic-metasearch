@@ -23,3 +23,10 @@ Este arquivo define as regras de arquitetura, escopo, segurança e qualidade par
 ## 4. Qualidade e Testes Obrigatórios
 - Toda alteração deve ser acompanhada por testes offline em `tests/` executáveis via `pytest -v`.
 - **Testes nunca devem fazer chamadas HTTP reais** — usar `unittest.mock` e dados sintéticos.
+
+## 5. Skills do Harness (`.agents/skills/`)
+Para tarefas recorrentes, o agente segue playbooks especializados versionados no repositorio:
+1. `academic-connector-builder` — Padrao para criar/manter conectores abertos sem chave e registra-los.
+2. `resilience-and-audit-guard` — Deteccao anti-bot HTML, sanitizacao LGPD e diagnostico E01-E08 na auditoria.
+3. `offline-qa-and-spec-sync` — Conferencia entre codigo, Spec, manifesto, README e execucao de `pytest -v`.
+4. `research-search-modes` — Apoio metodologico a estrategias de busca (Focalizada, Hibrida PT+EN e Completa) e leitura do log.

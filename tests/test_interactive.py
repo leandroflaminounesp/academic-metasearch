@@ -42,6 +42,7 @@ def test_modo_interativo_trava_sn_e_cancela(capsys):
     assert "Digite apenas 's' para sim ou 'n' para não" in out
     assert "Consulte diversas bases científicas gratuitas ao mesmo tempo e receba resultados organizados." in out
     assert "[ONLINE]" in out
+    assert "(3 bases)" in out
 
 
 def test_modo_interativo_aborta_quando_offline(capsys):
@@ -60,7 +61,7 @@ def test_modo_interativo_todos_unificado_18_fontes_e_filtro_misto(tmp_path, monk
     modelo_raiz = tmp_path / "DESCRITORES_MODELO.txt"
     modelo_raiz.write_text("MODELO_ORIGINAL", encoding="utf-8")
 
-    # 1..17 = REST, 18..23 = OAI-PMH (18=REPOSITORIO_UNESP, 19=REPOSITORIO_IPEA)
+    # 1..14 = REST (BASES_ATIVAS_PADRAO), 15..18 = OAI-PMH (15=REPOSITORIO_UNESP, 16=REPOSITORIO_IPEA)
     respostas = iter([
         "s",                      # Trava [s/n]
         "6",                      # Seleciona 'todos' (23 fontes unificadas)

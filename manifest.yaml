@@ -3,10 +3,10 @@ project:
   version: "1.3.0"
   track: "Trilha de Pesquisa"
   description: >
-    Motor federado de busca acadêmica multi-base com suporte a 23 fontes
-    100% gratuitas e sem chave de API (17 bases de busca direta + 6 repositórios OAI-PMH),
-    construtor booleano guiado no terminal, revisão gramatical/tradução opcional,
-    adaptação por indexador e exportação em Excel/CSV e auditoria.
+    Motor federado de busca acadêmica multi-base com suporte a 18 fontes ativas
+    100% gratuitas e sem chave de API (14 bases de busca direta + 4 repositórios OAI-PMH,
+    além de 3 conectores legados opcionais via CLI), construtor booleano guiado no terminal,
+    revisão gramatical/tradução opcional, adaptação por indexador e exportação em Excel/CSV e auditoria.
 
 execution:
   entrypoint: "main.py"
@@ -33,13 +33,14 @@ execution:
       - "Query_Origem"
 
 connectors:
-  tier_1_open_and_free:
+  tier_1_active_open_and_free:
     multidisciplinary: ["openalex", "crossref", "doaj", "openaire", "zenodo", "dataverse"]
-    brasil_latam: ["bdtd", "oasisbr", "brcris", "la_referencia", "scielo"]
+    brasil_latam: ["bdtd", "oasisbr", "la_referencia"]
     health: ["pubmed", "europe_pmc"]
     education_humanities: ["eric"]
-    stem_preprints: ["arxiv", "hal", "datacite"]
-    university_oai_pmh: ["unesp", "unicamp", "ipea", "redalyc", "clacso", "dialnet"]
+    stem_preprints: ["arxiv", "datacite"]
+    university_oai_pmh: ["unesp", "ipea", "unicamp", "dialnet"]
+  legacy_cli_optional: ["scielo", "brcris", "hal"]
 
 quality:
   test_runner: "pytest"
