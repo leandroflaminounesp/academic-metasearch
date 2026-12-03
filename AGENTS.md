@@ -24,9 +24,16 @@ Este arquivo define as regras de arquitetura, escopo, segurança e qualidade par
 - Toda alteração deve ser acompanhada por testes offline em `tests/` executáveis via `pytest -v`.
 - **Testes nunca devem fazer chamadas HTTP reais** — usar `unittest.mock` e dados sintéticos.
 
-## 5. Skills do Harness (`.agents/skills/`)
-Para tarefas recorrentes, o agente segue playbooks especializados versionados no repositorio:
-1. `academic-connector-builder` — Padrao para criar/manter conectores abertos sem chave e registra-los.
-2. `resilience-and-audit-guard` — Deteccao anti-bot HTML, sanitizacao LGPD e diagnostico E01-E08 na auditoria.
-3. `offline-qa-and-spec-sync` — Conferencia entre codigo, Spec, manifesto, README e execucao de `pytest -v`.
-4. `research-search-modes` — Apoio metodologico a estrategias de busca (Focalizada, Hibrida PT+EN e Completa) e leitura do log.
+## 5. Skills do Harness (`.github/skills/` e `.agents/skills/`)
+Para tarefas recorrentes, o repositório versiona dois conjuntos complementares de playbooks especializados:
+
+### Skills Base de Engenharia (`.github/skills/`)
+1. `add-oai-connector` — Inclusão de repositórios OAI-PMH via `.txt` ou novas APIs REST 100% abertas sem chaves.
+2. `domain-profile-hook` — Extensão de perfis temáticos/prosopográficos externos via `DomainProfile` JSON sem acoplar temas ao motor.
+3. `synthetic-pytest` — Criação de testes unitários offline em `pytest` com dados sintéticos e mocks HTTP.
+
+### Skills Operacionais, Auditoria e Estratégia (`.agents/skills/`)
+1. `academic-connector-builder` — Registro completo de conectores na taxonomia (`CONECTORES_DISPONIVEIS`, `SUBGRUPOS_CONECTORES`, `INDEXER_SPECS`).
+2. `resilience-and-audit-guard` — Detecção anti-bot HTML, sanitização LGPD e diagnóstico `E01–E08` em `auditoria_apis.log`.
+3. `offline-qa-and-spec-sync` — Conferência de coerência entre código, Spec, `manifest.yaml`, `README.md` e `pytest -v`.
+4. `research-search-modes` — Apoio metodológico aos modos de busca (Focalizado, Híbrido PT+EN e Completo) e leitura pós-busca.

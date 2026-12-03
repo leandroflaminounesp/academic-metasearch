@@ -80,7 +80,8 @@ academic-metasearch/
 ├── manifest.yaml                        # Manifesto de execução e metadados do projeto
 ├── requirements.txt                     # Dependências Python enxutas
 ├── AGENTS.md                            # Constituição do Harness (arquitetura, LGPD e testes)
-├── .agents/skills/                      # Skills especializadas do agente (playbooks operacionais)
+├── .github/skills/                      # Skills base de engenharia (OAI, DomainProfile, pytest offline)
+├── .agents/skills/                      # Skills de resiliência, auditoria E01–E08, QA/Spec e estratégia
 ├── docs/
 │   ├── specs/project_spec.md            # Especificação técnica e casos de erro (E01–E08)
 │   └── GUIA_E_CASO_DE_USO.md            # Tradução acessível das dificuldades reais e caso de uso
@@ -127,9 +128,9 @@ pytest -v
 ## 7. Abordagem de IA (Ferramenta vs. Componente)
 
 ### (a) IA como Ferramenta no Desenvolvimento
-O projeto foi desenvolvido de forma iterativa com engenharia assistida por IA, guiada por **Spec-Driven Development** (`docs/specs/project_spec.md`) e **Harness** (`AGENTS.md` + `.agents/skills/`), em duas frentes principais:
+O projeto foi desenvolvido de forma iterativa com engenharia assistida por IA, guiada por **Spec-Driven Development** (`docs/specs/project_spec.md`) e **Harness** (`AGENTS.md` + `.github/skills/` + `.agents/skills/`), em duas frentes principais:
 1. **Construção, depuração e testes em campo (WSL2):** com apoio da IA e validação humana contínua, o projeto foi auditado para operar **100% sem chaves de API** (removendo exigências de `CORE` e `Semantic Scholar`), teve bugs reais corrigidos (como caractere `z` residual em `interactive.py`, persistência de `Query_Origem`, parsing XML de `efetch` no PubMed e tipos mistos no OpenAIRE), ganhou isolamento por pasta em `pesquisas/<nome>/` protegendo `DESCRITORES_MODELO.txt`, e passou por testes reais de conectividade que consolidaram o pool de **18 fontes ativas** (confirmando HTTP 200 em UNESP, IPEA, UNICAMP e DIALNET, ajustando `Oasisbr`/`BDTD` para IPv4 + 30s e aposentando dos blocos padrão `SciELO` [403 Cloudflare], `BrCris` [404] e `HAL` [conexão recusada em WSL2]). Nessa fase também foi criado o Construtor Booleano Guiado com proteção de siglas (`ETEC`) no LanguageTool, tradução paralela e pré-visualização por indexador (atingindo 57 testes aprovados).
-2. **Alinhamento SDD, Harness e auditoria final:** em revisão técnica cruzada entre código, Spec, `projeto.txt` e rubrica, foram formalizadas as **4 Skills** em `.agents/skills/`, alinhadas versões (`1.3.0`) e contagens de fontes (`18` ativas + `3` legadas), adicionados os **Casos de Erro `E01–E08`** dialogando com o `auditoria_apis.log`, corrigida a propagação de exclusões `NOT` comuns ao lote OAI-PMH e ampliada a suíte offline para **59 testes aprovados**.
+2. **Alinhamento SDD, Harness e auditoria final:** em revisão técnica cruzada entre código, Spec, `projeto.txt` e rubrica, às 3 skills base originais em `.github/skills/` (`add-oai-connector`, `domain-profile-hook`, `synthetic-pytest`) somaram-se **4 Skills** de auditoria, resiliência e estratégia em `.agents/skills/`, alinhadas versões (`1.3.0`) e contagens de fontes (`18` ativas + `3` legadas), adicionados os **Casos de Erro `E01–E08`** dialogando com o `auditoria_apis.log`, corrigida a propagação de exclusões `NOT` comuns ao lote OAI-PMH e ampliada a suíte offline para **59 testes aprovados**.
 
 ### (b) IA como Componente da Solução (Runtime)
 Em tempo de execução, **o software não utiliza LLMs generativos nem realizou treinamento de modelos de Machine Learning** (portanto, não há base de treino, particionamento treino/validação/teste ou ajuste de hiperparâmetros):

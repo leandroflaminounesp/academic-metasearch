@@ -16,19 +16,25 @@ Este guia traduz as soluções técnicas do `academic-metasearch` para uma lingu
 
 ---
 
-## 2. Exemplo de Caso de Uso (Fluxo Completo)
+## 2. Caso de Uso Real Executado e Auditado (`inovação_em_defesa`)
 
-> **Cenário ilustrativo (Pesquisa Acadêmica — Inovação e Encomenda Tecnológica / ETEC):**
-1. **Seleção de fontes:** pesquisador executa `python main.py`, confere o badge `[ONLINE]` e seleciona `[2] brasil` ou `oasisbr, bdtd, openalex`.
-2. **Espaço isolado:** informa o nome `etec_pesquisa`, criando `pesquisas/etec_pesquisa/` sem tocar em `DESCRITORES_MODELO.txt`.
-3. **Construtor Guiado (7 etapas):**
-   * Termos: `encomenda tecnologica (ETEC); inovacao; jogos`
-   * Aspas no item `1` (`"encomenda tecnologica (ETEC)"`) e exclusão `NOT` no item `3` (`jogos`)
-   * Revisão ortográfica sugere `encomenda tecnológica (ETEC)` e `inovação` (**preservando `ETEC`**)
-   * Tradução paralela PT + EN sugere `"technological order (ETEC)"` e `innovation` `NOT games`
-4. **Pré-visualização por indexador:** antes de executar, confere como a query será adaptada em `openalex` (`OK`), `crossref` (`ADAPTADA` em texto livre com `NOT` local) e `doaj` (`ADAPTADA` compacta).
-5. **Resultados em `pesquisas/etec_pesquisa/`:**
-   * `resultados_busca.xlsx` e `.csv` com as 10 colunas deduplicadas e ordenadas por `Score_Confianca` e `Ano`;
-   * `auditoria_apis.log` com registros por query, totais brutos vs. únicos e diagnóstico `E01–E08` se houver indisponibilidade externa.
+Levantamento real executado com o bloco **`[1] geral`** (9 indexadores: `openalex`, `crossref`, `doaj`, `openaire`, `zenodo`, `dataverse`, `la_referencia`, `bdtd`, `oasisbr`) utilizando **52 consultas** (26 combinações em Português + 26 paralelas em Inglês):
 
-*(Ao executar um levantamento real com internet ativa, substitua ou complemente este bloco com os números reais do seu `auditoria_apis.log` e uma amostra de registros da sua planilha `resultados_busca.xlsx`.)*
+### Resultados Consolidados (`auditoria_apis.log`)
+- **Tempo total de execução:** `11m56s`
+- **Total bruto aprovado nas APIs:** **1.353 registros**
+  - `OpenAlex`: 479 | `Crossref`: 390 | `OpenAIRE`: 310 | `Oasisbr`: 64 | `BDTD`: 37 | `DOAJ`: 33 | `Zenodo`: 23 | `LA Referencia`: 17 | `Dataverse`: 0
+- **Total único exportado (`resultados_busca.xlsx`):** **591 registros únicos** (**762 duplicatas eliminadas automaticamente — 56,3% de redução**)
+- **Diagnóstico de erro em produção (`E03`):** o `OpenAIRE` sofreu 2 timeouts iniciais (`40s`), não atingiu o limite do *Circuit Breaker*, recuperou-se nas consultas seguintes entregando 310 registros e gerou ao final do log a orientação `[E03 - INSTABILIDADE DE REDE/TIMEOUT]`.
+
+### Amostra Real da Planilha (`resultados_busca.xlsx`)
+| Score | Fonte | Ano | Título (amostra) | Eixo (`Query_Origem`) |
+| :---: | :--- | :---: | :--- | :--- |
+| `0.9981` | `07.OPENAIRE` | 2025 | *Strategic Innovation in Economic Development and Defense Industries* | `inovação_em_defesa_11_EN` |
+| `0.7362` | `22.BDTD_IBICT` | 2017 | *Base industrial de defesa e arranjos institucionais: África do Sul, Austrália e Brasil...* (UFRGS) | `inovação_em_defesa_08_PT` |
+| `0.6746` | `18.LA_REFERENCIA` | 2024 | *O regime especial de tributação para a indústria de defesa (RETID)...* (FGV) | `inovação_em_defesa_08_PT` |
+| `0.6528` | `21.OASISBR_IBICT` | 2018 | *A padronização como política e estratégia propulsora...* (ESG) | `inovação_em_defesa_08_PT` |
+
+### Análise Crítica e Limites Observados na Prática
+1. **Deduplicação por título vs. DOI:** as linhas 2 e 3 da planilha compartilham o mesmo DOI (`10.4018/979-8-3373-1687-1.ch007`), mas uma veio sem subtítulo (OpenAIRE) e outra com subtítulo (OpenAlex) — demonstrando oportunidade futura de deduplicação também por DOI.
+2. **Triagem vs. curadoria humana:** os registros no topo (scores positivos com `KW:...`) apresentam forte aderência temática; já os registros com score `0.0` (`Match_Indexador`, linhas 383–592) misturam itens relevantes sem resumo disponível na API com eventuais ruídos externos, reforçando que a automação apoia a triagem sem substituir a leitura crítica do pesquisador.
