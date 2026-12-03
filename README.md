@@ -1,6 +1,6 @@
 # 🔎 Motor Federado de Busca Acadêmica (`academic-metasearch`)
 
-> **Trilha de Pesquisa** · **Versão `1.3.0`** · **100% Fontes Abertas e Gratuitas (Zero Chaves de API)** · **LGPD & Testes Offline**
+> **Trilha de Pesquisa** · **Versão `1.4.0`** · **100% Fontes Abertas e Gratuitas (Zero Chaves de API)** · **LGPD & Testes Offline**
 
 Ferramenta computacional modular em Python para metabusca simultânea em **18 fontes científicas ativas e gratuitas** (14 indexadores REST de busca direta + 4 repositórios universitários e de pesquisa via OAI-PMH, além de 3 conectores legados opcionais via CLI). Equipada com **Construtor Booleano Guiado no terminal**, revisão gramatical, tradução paralela opcional para o Inglês, adaptação automática por indexador e exportação estruturada em **Excel (`.xlsx`)**, **CSV**, **SQLite** e **Log de Auditoria**.
 
@@ -170,8 +170,8 @@ Em tempo de execução, **o software não executa LLMs generativos nem realizou 
 
 - **Montagem e adaptação de queries (`query_builder.py`, `query_adapter.py`):** lógica determinística e análise combinatória.
 - **Pontuação e ranqueamento (`scoring.py`):** algoritmo lexical **BM25** clássico com normalização de acentos e filtro local `NOT`.
-- **Deduplicação (`storage.py`):** normalização determinística de títulos em SQLite.
-- **Apoio linguístico opcional (`translator.py`):** apenas nas etapas opcionais de ortografia PT-BR e tradução PT→EN do Construtor Guiado, consulta APIs públicas gratuitas sem chave (**LanguageTool** e cascata **MyMemory / Google público / Lingva**), sempre sob revisão e aprovação humana.
+- **Deduplicação híbrida (`storage.py`):** correspondência por DOI normalizado, título principal sem subtítulo e similaridade estrutural (`SequenceMatcher`) em SQLite.
+- **Apoio linguístico comparativo opcional (`translator.py`):** apenas nas etapas opcionais de ortografia PT-BR e tradução PT→EN do Construtor Guiado, consulta APIs públicas gratuitas sem chave (**LanguageTool**, **Wikipédia conceitual**, **Google público**, **Lingva** e **MyMemory**), exibindo alternativas para escolha ou união `OR` pelo pesquisador.
 
 ---
 
@@ -188,6 +188,8 @@ Em tempo de execução, **o software não executa LLMs generativos nem realizou 
 
 ## 🚀 9. Potencialidades e Evoluções Futuras
 
-1. **Ampliação de Repositórios Universitários e Bases Gratuitas:** integração em massa de repositórios de universidades federais, estaduais, particulares e *think tanks* via `OAI-PMH` (com suporte a paginação por `resumptionToken`), além de novas APIs gratuitas (*DBLP*, *OSF Preprints*, *bioRxiv/medRxiv*, *PLOS*).
-2. **Novo Modelo de Ranqueamento, Deduplicação por DOI e Auditoria Pós-Entrega:** ponderação maior para correspondências no Título, verificação de cobertura de blocos `AND`, deduplicação combinada por DOI normalizado + título e auditoria automática de qualidade da planilha gerada.
-3. **Perfis Temáticos Externos (`DomainProfile`):** acoplamento via JSON para redes prosopográficas, vocabulários controlados e filtros anti-ruído especializados.
+1. **Ampliação de Repositórios Universitários e Bases Gratuitas:** integração escalável de repositórios de universidades federais, estaduais, particulares e *think tanks* via `OAI-PMH` (por UF/esfera/região), além de novas APIs gratuitas (*DBLP*, *OSF Preprints*, *bioRxiv/medRxiv*, *PLOS*).
+2. **Paginação REST Configurável:** seleção de profundidade (1 a 5 páginas por query) respeitando *rate limit* para levantamentos censitários (PRISMA).
+3. **Coleta OAI-PMH Avançada:** suporte a `resumptionToken` limitado, filtro temporal (`from=`) e avaliação de `NOT` e `Query_Origem` por consulta sem requisições repetidas.
+4. **Novo Modelo de Ranqueamento e Auditoria Pós-Entrega:** ponderação por campo (Título > Resumo), cobertura real de blocos `AND`, leitura semântica opcional e aba automática de qualidade no Excel.
+5. **Perfis Temáticos Externos (`DomainProfile`) e Assistente Prosopográfico:** acoplamento via JSON e fluxo guiado para redes de autores, vocabulários controlados e filtros anti-ruído.

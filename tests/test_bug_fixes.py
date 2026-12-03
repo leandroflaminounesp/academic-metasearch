@@ -362,3 +362,64 @@ def test_pipeline_aplica_not_comum_no_lote_oai_pmh(mock_get, tmp_path):
         apis_selecionadas=[], bloco="2b", limpar_antes=True
     )
     assert len(df) == 0
+
+def test_deduplicacao_hibrida_por_doi_e_subtitulo_e_preserva_10_colunas(tmp_path):
+    db = tmp_path / "dedup_hibrido.db"
+    csv = tmp_path / "dedup_hibrido.csv"
+    inicializar_checkpoint_db(db)
+
+    reg_curto = {
+        "ID_Registro": "2025-968AB4F9",
+        "Fonte_API": "07.OPENAIRE",
+        "Tokens_Capturados": "KW:defense innovation",
+        "Score_Confianca": 0.9981,
+        "Titulo": "Strategic Innovation in Economic Development and Defense Industries",
+        "Autores": "Autor não informado",
+        "Veiculo_Repositorio": "OpenAIRE Graph",
+        "Ano": "2025",
+        "URL": "https://doi.org/https://doi.org/10.4018/979-8-3373-1687-1.ch007",
+    }
+    reg_subtitulo = {
+        "ID_Registro": "2025-968AB4F9",
+        "Fonte_API": "01.OPENALEX",
+        "Tokens_Capturados": "KW:defense innovation",
+        "Score_Confianca": 0.9897,
+        "Titulo": "Strategic Innovation in Economic Development and Defense Industries: Harnessing Technology for Industrial Growth",
+        "Autores": "Dian Damayanti; Cicih Ratnasih",
+        "Veiculo_Repositorio": "Book Series",
+        "Ano": "2025",
+        "URL": "https://doi.org/10.4018/979-8-3373-1687-1.ch007",
+    }
+    # Sem DOI, mas mesmo titulo base com e sem subtitulo
+    reg_sem_doi_1 = {
+        "ID_Registro": "2024-ABC1",
+        "Fonte_API": "22.BDTD_IBICT",
+        "Tokens_Capturados": "KW:defesa",
+        "Score_Confianca": 0.70,
+        "Titulo": "Base Industrial de Defesa e Arranjos Institucionais no Brasil",
+        "Autores": "Silva, A.",
+        "Veiculo_Repositorio": "BDTD",
+        "Ano": "2024",
+        "URL": "https://hdl.handle.net/10183/1",
+    }
+    reg_sem_doi_2 = {
+        **reg_sem_doi_1,
+        "Fonte_API": "21.OASISBR_IBICT",
+        "Score_Confianca": 0.65,
+        "Titulo": "Base Industrial de Defesa e Arranjos Institucionais no Brasil: Uma Perspectiva Comparada",
+        "URL": "https://oasisbr.ibict.br/rec/1",
+    }
+    # Parte 1 vs Parte 2 sem DOI nao devem ser fundidos
+    reg_p1 = {**reg_sem_doi_1, "Titulo": "Politica Industrial de Defesa no Brasil Parte 1", "URL": "https://repo.br/p1"}
+    reg_p2 = {**reg_sem_doi_1, "Titulo": "Politica Industrial de Defesa no Brasil Parte 2", "URL": "https://repo.br/p2"}
+
+    salvar_checkpoint_query(db, csv, "q1", [reg_curto, reg_sem_doi_1, reg_p1], query_origem="E1")
+    novos, total = salvar_checkpoint_query(db, csv, "q2", [reg_subtitulo, reg_sem_doi_2, reg_p2], query_origem="E2")
+
+    assert novos == 1  # apenas reg_p2 eh novo!
+    assert total == 4
+    df = carregar_dataframe_consolidado(db)
+    assert len(df.columns) == 10
+    linha_doi = df[df["Fonte_API"] == "07.OPENAIRE"].iloc[0]
+    assert "Harnessing Technology" in linha_doi["Titulo"]
+    assert linha_doi["Autores"] == "Dian Damayanti; Cicih Ratnasih"

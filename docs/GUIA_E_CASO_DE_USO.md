@@ -39,5 +39,14 @@ Levantamento real executado com o bloco `[1] geral` (9 indexadores: `openalex`, 
 
 ### Análise Crítica e Limites Observados na Prática
 
-1. **Deduplicação por título vs. DOI:** as linhas 2 e 3 da planilha compartilham o mesmo DOI (`10.4018/979-8-3373-1687-1.ch007`), mas uma veio sem subtítulo (OpenAIRE) e outra com subtítulo (OpenAlex) — evidenciando uma melhoria futura para deduplicar também por DOI normalizado.
-2. **Triagem vs. curadoria humana:** os registros no topo (scores positivos com `KW:...`) apresentam alta aderência temática; já os registros com score `0.0` (`Match_Indexador`) misturam itens relevantes sem resumo disponível na API com ruídos externos, confirmando que a automação apoia a triagem sem substituir a leitura crítica do pesquisador.
+1. **Deduplicação por título vs. DOI (resolvido na v1.4.0):** na execução de referência (`v1.3.0`), as linhas 2 e 3 compartilhavam o mesmo DOI (`10.4018/979-8-3373-1687-1.ch007`), mas uma veio sem subtítulo (OpenAIRE) e outra com subtítulo (OpenAlex). A partir da `v1.4.0`, `storage.py` passou a aplicar deduplicação híbrida por DOI normalizado, título sem subtítulo e similaridade no mesmo ano.
+2. **Triagem vs. curadoria humana:** os registros no topo (scores positivos com `KW:...`) apresentam alta aderência temática; já os registros com score `0.0` (`Match_Indexador`) misturam itens relevantes sem resumo disponível na API com ruídos externos, motivando a evolução futura de ranqueamento ponderado por campo (Título > Resumo) e auditoria automática pós-entrega.
+
+---
+
+## 3. Limitações Atuais Conhecidas e Evoluções Reservadas
+
+1. **Paginação REST limitada à primeira página (15–25 itens por busca):** ideal para levantamento exploratório rápido sem sobrecarregar APIs gratuitas; paginação configurável por profundidade fica prevista para evolução futura.
+2. **Coleta OAI-PMH em lote único (`OAI_PMH_BATCH`):** lê atualmente o primeiro bloco XML sem seguir `resumptionToken` e aplica apenas termos `NOT` comuns entre consultas; suporte paginado com recorte temporal (`from=`) e avaliação individual por consulta compõem o roadmap futuro.
+3. **Ranqueamento BM25 puramente lexical:** não diferencia peso entre Título e Resumo nem realiza leitura vetorial/semântica; ponderação por campo, cobertura de blocos `AND` e auditoria pós-entrega ficam mapeadas como evolução.
+4. **Catálogo OAI-PMH em massa e Assistente Prosopográfico:** a base já suporta listagens externas em `data/oai_endpoints.example.txt` (por esfera e UF) e perfis `DomainProfile` via JSON, reservando o carregamento maciço de universidades e o assistente guiado de prosopografia para versão posterior.

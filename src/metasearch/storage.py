@@ -1,4 +1,5 @@
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import re
@@ -7,6 +8,7 @@ import unicodedata
 import pandas as pd
 
 _RE_CTRL_EXCEL = re.compile(r"[\x00-\x08\x0b-\x0c\x0e-\x1f]")
+_RE_DOI = re.compile(r"(10\.\d{4,9}/[^\s\"'<>?#]+)", re.IGNORECASE)
 
 ARQUIVOS_SAIDA_GERADOS = (
     "checkpoint_busca.db",
@@ -45,6 +47,23 @@ def normalizar_titulo(titulo: str, ano: Any = "") -> str:
     return t_norm
 
 
+def extrair_doi_normalizado(url: str) -> str:
+    """Extrai e normaliza o identificador DOI a partir da URL retornada pela API."""
+    m = _RE_DOI.search(url or "")
+    if not m:
+        return ""
+    return m.group(1).rstrip(".,;)]}").lower().strip()
+
+
+def normalizar_titulo_sem_subtitulo(titulo: str) -> str:
+    """Extrai a parte principal do título (antes de ':' ou travessão) se tiver extensão segura."""
+    base = re.split(r"\s*(?::|—|–|\s-\s)\s*", (titulo or "").strip(), maxsplit=1)[0]
+    norm = normalizar_titulo(base)
+    if len(norm) >= 28:
+        return norm
+    return ""
+
+
 def _limpar_dataframe_excel(df: pd.DataFrame) -> pd.DataFrame:
     df_out = df.copy()
     for col in df_out.select_dtypes(include=["object", "string"]).columns:
@@ -78,9 +97,15 @@ def inicializar_checkpoint_db(db_path: Path) -> None:
                 veiculo_repositorio TEXT,
                 ano TEXT,
                 url TEXT,
-                query_origem TEXT
+                query_origem TEXT,
+                doi_norm TEXT
             )
         """)
+        cursor.execute("PRAGMA table_info(trabalhos_coletados)")
+        colunas_existentes = {row[1] for row in cursor.fetchall()}
+        if "doi_norm" not in colunas_existentes:
+            cursor.execute("ALTER TABLE trabalhos_coletados ADD COLUMN doi_norm TEXT DEFAULT ''")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_trabalhos_doi ON trabalhos_coletados(doi_norm)")
         conn.commit()
 
 
@@ -99,6 +124,68 @@ def obter_total_acumulado_sqlite(db_path: Path) -> int:
         return int(row[0]) if row else 0
 
 
+def _buscar_duplicata_hibrida(
+    cursor: sqlite3.Cursor,
+    t_norm: str,
+    doi_norm: str,
+    titulo: str,
+    ano_str: str,
+) -> Optional[Tuple[Any, ...]]:
+    """
+    Deduplicação híbrida em 3 camadas:
+      1) DOI normalizado idêntico (mesmo se um título tiver subtítulo e o outro não);
+      2) Título exato normalizado (sem acentos/pontuação);
+      3) Título principal sem subtítulo ou similaridade alta (>= 0.92) no mesmo ano.
+    """
+    if doi_norm:
+        cursor.execute(
+            "SELECT titulo_norm, score_confianca, titulo, autores, url, doi_norm FROM trabalhos_coletados WHERE doi_norm = ?",
+            (doi_norm,),
+        )
+        achado = cursor.fetchone()
+        if achado is not None:
+            return achado
+
+    cursor.execute(
+        "SELECT titulo_norm, score_confianca, titulo, autores, url, doi_norm FROM trabalhos_coletados WHERE titulo_norm = ?",
+        (t_norm,),
+    )
+    achado = cursor.fetchone()
+    if achado is not None:
+        return achado
+
+    base_nova = normalizar_titulo_sem_subtitulo(titulo)
+    nums_novo = re.findall(r"\d+", t_norm)
+    if ano_str:
+        cursor.execute(
+            "SELECT titulo_norm, score_confianca, titulo, autores, url, doi_norm FROM trabalhos_coletados WHERE ano = ? OR ano = ''",
+            (ano_str,),
+        )
+    else:
+        cursor.execute(
+            "SELECT titulo_norm, score_confianca, titulo, autores, url, doi_norm FROM trabalhos_coletados"
+        )
+
+    for cand in cursor.fetchall():
+        cand_t_norm, _, cand_titulo, _, _, cand_doi = cand
+        cand_base = normalizar_titulo_sem_subtitulo(cand_titulo or "")
+
+        if base_nova and (base_nova == cand_t_norm or (cand_base and base_nova == cand_base)):
+            if not (doi_norm and cand_doi and doi_norm != cand_doi):
+                return cand
+        if cand_base and cand_base == t_norm:
+            if not (doi_norm and cand_doi and doi_norm != cand_doi):
+                return cand
+
+        if (not doi_norm or not cand_doi) and min(len(t_norm), len(cand_t_norm)) >= 20:
+            if nums_novo == re.findall(r"\d+", cand_t_norm):
+                dif_len = abs(len(t_norm) - len(cand_t_norm))
+                lim_len = max(12, int(max(len(t_norm), len(cand_t_norm)) * 0.15))
+                if dif_len <= lim_len and SequenceMatcher(None, t_norm, cand_t_norm).ratio() >= 0.92:
+                    return cand
+    return None
+
+
 def salvar_checkpoint_query(
     db_path: Path,
     csv_path: Path,
@@ -112,56 +199,83 @@ def salvar_checkpoint_query(
     with sqlite3.connect(db_path, timeout=60.0) as conn:
         cursor = conn.cursor()
         for reg in registros_query:
-            t_norm = normalizar_titulo(reg.get("Titulo", ""), reg.get("Ano", ""))
+            titulo_raw = reg.get("Titulo", "")
+            ano_raw = str(reg.get("Ano", "")).strip()[:4]
+            t_norm = normalizar_titulo(titulo_raw, ano_raw)
             if not t_norm:
                 continue
+            url_raw = reg.get("URL", "")
+            doi_norm = extrair_doi_normalizado(url_raw)
+            autores_raw = reg.get("Autores", "")
             novo_score = float(reg.get("Score_Confianca", 0.0))
-            cursor.execute(
-                "SELECT score_confianca FROM trabalhos_coletados WHERE titulo_norm = ?",
-                (t_norm,),
-            )
-            existente = cursor.fetchone()
+
+            existente = _buscar_duplicata_hibrida(cursor, t_norm, doi_norm, titulo_raw, ano_raw)
             if existente is None:
                 cursor.execute("""
                     INSERT INTO trabalhos_coletados (
                         titulo_norm, id_registro, fonte_api,
                         tokens_capturados, score_confianca, titulo, autores,
-                        veiculo_repositorio, ano, url, query_origem
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        veiculo_repositorio, ano, url, query_origem, doi_norm
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     t_norm,
                     reg.get("ID_Registro", ""),
                     reg.get("Fonte_API", ""),
                     reg.get("Tokens_Capturados", ""),
                     novo_score,
-                    reg.get("Titulo", ""),
-                    reg.get("Autores", ""),
+                    titulo_raw,
+                    autores_raw,
                     reg.get("Veiculo_Repositorio", ""),
-                    str(reg.get("Ano", "")),
-                    reg.get("URL", ""),
+                    ano_raw,
+                    url_raw,
                     origem_final,
+                    doi_norm,
                 ))
                 novos += 1
-            elif novo_score > float(existente[0] or 0.0):
-                cursor.execute("""
-                    UPDATE trabalhos_coletados SET
-                        id_registro = ?, fonte_api = ?,
-                        tokens_capturados = ?, score_confianca = ?, titulo = ?, autores = ?,
-                        veiculo_repositorio = ?, ano = ?, url = ?, query_origem = ?
-                    WHERE titulo_norm = ?
-                """, (
-                    reg.get("ID_Registro", ""),
-                    reg.get("Fonte_API", ""),
-                    reg.get("Tokens_Capturados", ""),
-                    novo_score,
-                    reg.get("Titulo", ""),
-                    reg.get("Autores", ""),
-                    reg.get("Veiculo_Repositorio", ""),
-                    str(reg.get("Ano", "")),
-                    reg.get("URL", ""),
-                    origem_final,
-                    t_norm,
-                ))
+            else:
+                chave_ex, score_ex, tit_ex, aut_ex, url_ex, doi_ex = existente
+                titulo_melhor = titulo_raw if len(titulo_raw) >= len(tit_ex or "") else tit_ex
+                autores_melhor = (
+                    autores_raw
+                    if (autores_raw and autores_raw != "Autor não informado")
+                    else (aut_ex or autores_raw)
+                )
+                url_melhor = url_raw or url_ex
+                doi_melhor = doi_norm or doi_ex or ""
+
+                if novo_score > float(score_ex or 0.0):
+                    cursor.execute("""
+                        UPDATE trabalhos_coletados SET
+                            id_registro = ?, fonte_api = ?,
+                            tokens_capturados = ?, score_confianca = ?, titulo = ?, autores = ?,
+                            veiculo_repositorio = ?, ano = ?, url = ?, query_origem = ?, doi_norm = ?
+                        WHERE titulo_norm = ?
+                    """, (
+                        reg.get("ID_Registro", ""),
+                        reg.get("Fonte_API", ""),
+                        reg.get("Tokens_Capturados", ""),
+                        novo_score,
+                        titulo_melhor,
+                        autores_melhor,
+                        reg.get("Veiculo_Repositorio", ""),
+                        ano_raw,
+                        url_melhor,
+                        origem_final,
+                        doi_melhor,
+                        chave_ex,
+                    ))
+                else:
+                    cursor.execute("""
+                        UPDATE trabalhos_coletados SET
+                            titulo = ?, autores = ?, url = ?, doi_norm = ?
+                        WHERE titulo_norm = ?
+                    """, (
+                        titulo_melhor,
+                        autores_melhor,
+                        url_melhor,
+                        doi_melhor,
+                        chave_ex,
+                    ))
 
         cursor.execute("""
             INSERT OR REPLACE INTO queries_processadas (query, processado_em, qtd_novos_registros)

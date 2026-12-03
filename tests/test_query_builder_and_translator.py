@@ -181,3 +181,44 @@ def test_esgotamento_9_termos_com_ancora_gera_256_sem_teto_20():
     assert len(combos) == 256
     assert ["T1"] in combos
     assert termos in combos
+
+@patch("metasearch.translator.requests.get")
+def test_traducao_cientifica_comparativa_wikipedia_e_preserva_sigla(mock_get):
+    from metasearch.translator import sugerir_traducoes_cientificas
+
+    resp_wiki = MagicMock(
+        status_code=200,
+        json=lambda: {
+            "query": {
+                "pages": {
+                    "10": {
+                        "title": "Base industrial de defesa",
+                        "langlinks": [{"*": "Defense industrial base"}],
+                    }
+                }
+            }
+        },
+    )
+    resp_google = MagicMock(status_code=200, json=lambda: [[["defense industrial base", "base industrial de defesa"]]])
+    resp_lingva = MagicMock(status_code=200, json=lambda: {"translation": "defence industrial base"})
+    resp_mymem = MagicMock(status_code=200, json=lambda: {"responseData": {"translatedText": "industrial defense base"}})
+    mock_get.side_effect = [resp_wiki, resp_google, resp_lingva, resp_mymem]
+
+    opcoes = sugerir_traducoes_cientificas("base industrial de defesa (BID)")
+    assert opcoes[0] == ("Defense industrial base (BID)", "WikipediaConceito")
+    assert any(t == "defence industrial base (BID)" and p == "Lingva" for t, p in opcoes)
+    assert any(t == "industrial defense base (BID)" and p == "MyMemory" for t, p in opcoes)
+
+
+def test_query_builder_renderiza_variacoes_en_unidas_com_or():
+    from metasearch.query_builder import _LinhaManual, _TemaRascunho, _render_linha_manual
+
+    rasc = _TemaRascunho(
+        termos_brutos=["encomenda tecnológica", "inovação"],
+        aspas_map={0: True, 1: False},
+        traducoes_pos={0: "technological procurement", 1: "innovation"},
+        variacoes_en={0: ["technological procurement", "technological order"], 1: ["innovation"]},
+    )
+    linha = _LinhaManual(indices_pos=[0, 1], operador="AND")
+    expr = _render_linha_manual(linha, [0, 1], rasc, usar_en=True, not_list=["games"])
+    assert expr == '("technological procurement" OR "technological order") AND innovation NOT games'

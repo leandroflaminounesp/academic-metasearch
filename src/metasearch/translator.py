@@ -1,6 +1,62 @@
+from difflib import SequenceMatcher
 from typing import Dict, List, Tuple
+import re
 import urllib.parse
 import requests
+
+
+def _preservar_siglas_na_traducao(original: str, traduzido: str) -> str:
+    """Garante que siglas em MAIÚSCULAS do termo original (ex: ETEC, BNDES) não se percam."""
+    if not original or not traduzido:
+        return traduzido
+    siglas = [tok for tok in re.findall(r"\b[A-Z]{2,}\b", original)]
+    resultado = traduzido.strip()
+    for sig in siglas:
+        if sig not in resultado:
+            if re.search(rf"\b{re.escape(sig)}\b", resultado, flags=re.IGNORECASE):
+                resultado = re.sub(rf"\b{re.escape(sig)}\b", sig, resultado, flags=re.IGNORECASE)
+            elif f"({sig})" in original and f"({sig})" not in resultado:
+                resultado = f"{resultado} ({sig})"
+    return re.sub(r"\s+", " ", resultado).strip()
+
+
+def _consultar_wikipedia_conceito(texto: str, timeout: float = 4.0) -> str:
+    """
+    Busca correspondência conceitual exata (PT -> EN) via Wikipédia interwiki (100% aberta e gratuita),
+    retornando termos científicos consolidados em inglês quando há fidelidade de título.
+    """
+    limpo = (texto or "").strip()
+    if not limpo:
+        return ""
+    limpo_sem_sigla = re.sub(r"\s*\([A-Z]{2,}\)\s*$", "", limpo).strip() or limpo
+    url = "https://pt.wikipedia.org/w/api.php"
+    params = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": limpo_sem_sigla,
+        "gsrlimit": 1,
+        "prop": "langlinks",
+        "lllang": "en",
+        "format": "json",
+    }
+    headers = {"User-Agent": "AcademicMetasearch/1.4"}
+    resp = requests.get(url, params=params, headers=headers, timeout=timeout)
+    if resp.status_code != 200:
+        return ""
+    pages = ((resp.json() or {}).get("query") or {}).get("pages") or {}
+    for page in pages.values():
+        pt_title = (page.get("title") or "").strip()
+        langlinks = page.get("langlinks") or []
+        if not pt_title or not langlinks:
+            continue
+        pt_norm = re.sub(r"[^\w\s]+", "", pt_title.lower()).strip()
+        orig_norm = re.sub(r"[^\w\s]+", "", limpo_sem_sigla.lower()).strip()
+        if pt_norm == orig_norm or SequenceMatcher(None, pt_norm, orig_norm).ratio() >= 0.72:
+            en_title = (langlinks[0].get("*") or langlinks[0].get("title") or "").strip()
+            en_title = re.sub(r"\s*\([^)]*\)$", "", en_title).strip()
+            if en_title:
+                return en_title
+    return ""
 
 
 def _traduzir_mymemory(texto: str, timeout: float = 4.0) -> str:
@@ -57,19 +113,63 @@ def traduzir_pt_para_en(texto: str, timeout: float = 4.0) -> Tuple[str, str]:
         try:
             trad = fn(limpo, timeout=timeout)
             if trad:
-                return trad, nome
+                return _preservar_siglas_na_traducao(limpo, trad), nome
         except Exception:
             continue
     return limpo, "manual"
 
 
-def traduzir_lista_termos(termos: List[str], timeout: float = 4.0) -> List[Tuple[str, str, str]]:
-    """Traduz uma lista de termos retornando [(original, traduzido, provedor), ...]."""
-    resultado: List[Tuple[str, str, str]] = []
+def sugerir_traducoes_cientificas(texto: str, timeout: float = 4.0) -> List[Tuple[str, str]]:
+    """
+    Consulta múltiplos provedores públicos e ligação conceitual da Wikipédia em ordem de precisão científica:
+    WikipediaConceito -> GoogleTranslate -> Lingva -> MyMemory (evita depender só de tradução literal).
+    Retorna lista deduplicada [(sugestao, provedor), ...].
+    """
+    limpo = (texto or "").strip()
+    if not limpo:
+        return [("", "vazio")]
+
+    provedores = (
+        ("WikipediaConceito", _consultar_wikipedia_conceito),
+        ("GoogleTranslate", _traduzir_google_publico),
+        ("Lingva", _traduzir_lingva),
+        ("MyMemory", _traduzir_mymemory),
+    )
+    opcoes: List[Tuple[str, str]] = []
+    vistas: set[str] = set()
+    for nome, fn in provedores:
+        try:
+            trad = fn(limpo, timeout=timeout)
+            if trad:
+                trad_fmt = _preservar_siglas_na_traducao(limpo, trad)
+                chave = trad_fmt.lower()
+                if chave and chave not in vistas:
+                    vistas.add(chave)
+                    opcoes.append((trad_fmt, nome))
+        except Exception:
+            continue
+
+    return opcoes or [(limpo, "manual")]
+
+
+def traduzir_lista_cientifica(
+    termos: List[str], timeout: float = 4.0
+) -> List[Tuple[str, str, str, List[Tuple[str, str]]]]:
+    """Retorna [(original, melhor_trad, melhor_provedor, [(alt1, prov1), ...]), ...]."""
+    resultado: List[Tuple[str, str, str, List[Tuple[str, str]]]] = []
     for termo in termos:
-        trad, prov = traduzir_pt_para_en(termo, timeout=timeout)
-        resultado.append((termo, trad, prov))
+        opcoes = sugerir_traducoes_cientificas(termo, timeout=timeout)
+        melhor_trad, melhor_prov = opcoes[0]
+        resultado.append((termo, melhor_trad, melhor_prov, opcoes))
     return resultado
+
+
+def traduzir_lista_termos(termos: List[str], timeout: float = 4.0) -> List[Tuple[str, str, str]]:
+    """Traduz uma lista de termos priorizando correspondência científica/contextual."""
+    return [
+        (orig, melhor_trad, melhor_prov)
+        for orig, melhor_trad, melhor_prov, _ in traduzir_lista_cientifica(termos, timeout=timeout)
+    ]
 
 
 def verificar_ortografia_termos(

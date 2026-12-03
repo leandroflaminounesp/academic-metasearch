@@ -60,8 +60,8 @@ class Settings:
     @property
     def user_agent(self) -> str:
         if self.academic_email:
-            return f"AcademicMetasearch/1.3 (mailto:{self.academic_email})"
-        return "AcademicMetasearch/1.3"
+            return f"AcademicMetasearch/1.4 (mailto:{self.academic_email})"
+        return "AcademicMetasearch/1.4"
 
     @classmethod
     def from_env(

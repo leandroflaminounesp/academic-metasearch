@@ -1,6 +1,6 @@
 # Especificação Técnica — Motor Federado de Busca Acadêmica (`academic-metasearch`)
 
-> **Trilha de Atuação:** Trilha de Pesquisa | **Versão:** `1.3.0` | **Arquitetura:** Spec-Driven Development
+> **Trilha de Atuação:** Trilha de Pesquisa | **Versão:** `1.4.0` | **Arquitetura:** Spec-Driven Development
 
 ---
 
@@ -33,7 +33,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 1. **Adaptação por indexador (`query_adapter.py`):** ajusta cada query para o limite de caracteres e dialeto de cada base mantendo o filtro `NOT` completo localmente.
 2. **Orquestração concorrente (`pipeline.py`):** execução paralela com *rate limit* individual, *Circuit Breaker* e detecção de bloqueios anti-bot HTML.
 3. **Pontuação e filtragem (`scoring.py`):** BM25 lexical determinístico com normalização de acentos e enforcement local de exclusões `NOT` (além de aplicação de `NOT` comuns ao lote OAI-PMH).
-4. **Persistência (`storage.py`):** SQLite (`WAL mode`) com deduplicação insensível a acentos (mantendo o registro de maior score) e exportação limpa sempre iniciada do zero por pesquisa (salvo `--retomar`).
+4. **Persistência (`storage.py`):** SQLite (`WAL mode`) com deduplicação híbrida em 3 camadas (DOI normalizado, título sem subtítulo e similaridade >= 0.92 no mesmo ano, enriquecendo metadados e mantendo o maior score) e exportação limpa sempre iniciada do zero por pesquisa (salvo `--retomar`).
 
 ---
 
@@ -55,7 +55,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 | **Sem internet (`OFFLINE`)** | Verificação inicial exibe `[OFFLINE]` e permite tentar reconectar (`r`), continuar mesmo assim (`s`) ou sair (`n` -> código `0`). |
 | **Arquivo `.txt` ausente, vazio ou ANSI Windows** | Fallback automático para `cp1252`; se ausente ou vazio, lança `FileNotFoundError` / `ValueError` claro sem iniciar coleta. |
 | **Tentativa de sobrescrever `DESCRITORES_MODELO.txt` ou nome reservado** | Bloqueio explícito em `loaders.py` protegendo o modelo raiz contra perda acidental. |
-| **LanguageTool ou tradutores públicos indisponíveis** | Cascata (`MyMemory -> Google público -> Lingva`); se todos falharem, mantém termo original marcado como `[manual]` para revisão humana. |
+| **LanguageTool, Wikipédia ou tradutores públicos indisponíveis** | Comparação multi-provedor (`Wikipédia Conceitual -> Google público -> Lingva -> MyMemory`); se todos falharem, mantém termo original marcado como `[manual]` para revisão humana. |
 
 ### 5.2. Erros de Execução e Rede (taxonomia `E01–E08` registrada no `auditoria_apis.log`)
 

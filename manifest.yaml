@@ -1,12 +1,12 @@
 project:
   name: academic-metasearch-engine
-  version: "1.3.0"
+  version: "1.4.0"
   track: "Trilha de Pesquisa"
   description: >
     Motor federado de busca acadêmica multi-base com suporte a 18 fontes ativas
     100% gratuitas e sem chave de API (14 bases de busca direta + 4 repositórios OAI-PMH,
     além de 3 conectores legados opcionais via CLI), construtor booleano guiado no terminal,
-    revisão gramatical/tradução opcional, adaptação por indexador e exportação em Excel/CSV e auditoria.
+    revisão gramatical/tradução opcional, adaptação por indexador, tradução científica comparativa, deduplicação híbrida (DOI + título) e exportação em Excel/CSV e auditoria.
 
 execution:
   entrypoint: "main.py"

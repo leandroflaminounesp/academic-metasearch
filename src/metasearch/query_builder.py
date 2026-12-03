@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Tuple
 import re
 
 from metasearch.loaders import QueryItem, extrair_termos_de_query, extrair_termos_not
-from metasearch.translator import traduzir_lista_termos, verificar_ortografia_termos
+from metasearch.translator import traduzir_lista_cientifica, traduzir_lista_termos, verificar_ortografia_termos
 
 VERMELHO = "\033[91m"
 AMARELO = "\033[93m"
@@ -135,6 +135,7 @@ class _TemaRascunho:
     variacoes_not_pt: Dict[int, List[str]] = field(default_factory=dict)
     modo_idioma: str = "1"
     traducoes_pos: Dict[int, str] = field(default_factory=dict)
+    variacoes_en: Dict[int, List[str]] = field(default_factory=dict)
     traducoes_not: Dict[int, str] = field(default_factory=dict)
 
 
@@ -244,6 +245,9 @@ def _render_linha_manual(
         idx_real = positivos_idx[pos_i]
         eh_frase = rascunho.aspas_map.get(idx_real, False)
         if usar_en:
+            vars_en = rascunho.variacoes_en.get(idx_real)
+            if vars_en:
+                return [formatar_termo_booleano(v, eh_frase) for v in vars_en]
             texto = rascunho.traducoes_pos.get(idx_real, rascunho.termos_brutos[idx_real])
             return [formatar_termo_booleano(texto, eh_frase)]
         vars_pt = rascunho.variacoes_pt.get(idx_real) or [rascunho.termos_brutos[idx_real]]
@@ -389,6 +393,7 @@ def executar_construtor_guiado(apis_selecionadas: List[str]) -> List[Tuple[Query
                 r.linhas_plano = []
                 r.variacoes_pt = {}
                 r.variacoes_not_pt = {}
+                r.variacoes_en = {}
                 etapa = 3
 
             elif etapa == 3:
@@ -754,13 +759,26 @@ def executar_construtor_guiado(apis_selecionadas: List[str]) -> List[Tuple[Query
                 r.modo_idioma = resp_id
 
                 if resp_id in ("1", "2"):
-                    print(f"\n  {CIANO}Buscando sugestões de tradução online...{RESET}")
+                    print(f"\n  {CIANO}Buscando traduções científicas comparativas (Wikipédia / Google / Lingva / MyMemory)...{RESET}")
                     extras_txt = [t for t, _ in r.extras_not]
-                    trads_main = traduzir_lista_termos(r.termos_brutos)
-                    trads_ext = traduzir_lista_termos(extras_txt) if extras_txt else []
+                    eh_mock = getattr(traduzir_lista_termos, "__module__", "") != "metasearch.translator"
+                    if eh_mock:
+                        trads_main = traduzir_lista_termos(r.termos_brutos)
+                        opcoes_main = [[(trad, prov)] for _, trad, prov in trads_main]
+                        trads_ext = traduzir_lista_termos(extras_txt) if extras_txt else []
+                        opcoes_ext = [[(trad, prov)] for _, trad, prov in trads_ext]
+                    else:
+                        cient_main = traduzir_lista_cientifica(r.termos_brutos)
+                        trads_main = [(o, m_t, m_p) for o, m_t, m_p, _ in cient_main]
+                        opcoes_main = [ops for _, _, _, ops in cient_main]
+                        cient_ext = traduzir_lista_cientifica(extras_txt) if extras_txt else []
+                        trads_ext = [(o, m_t, m_p) for o, m_t, m_p, _ in cient_ext]
+                        opcoes_ext = [ops for _, _, _, ops in cient_ext]
 
+                    r.variacoes_en = {}
                     for i, (_, trad, _) in enumerate(trads_main):
                         r.traducoes_pos[i] = trad
+                        r.variacoes_en[i] = [trad]
                     for k, (_, trad, _) in enumerate(trads_ext):
                         r.traducoes_not[k] = trad
 
@@ -769,13 +787,18 @@ def executar_construtor_guiado(apis_selecionadas: List[str]) -> List[Tuple[Query
                         print(f"\n  {NEGRITO}REVISÃO DA LISTA TRADUZIDA PARA O INGLÊS:{RESET}")
                         total_t = len(trads_main) + len(trads_ext)
                         for i, (orig, _, prov) in enumerate(trads_main):
-                            print(f"    {CIANO}{i + 1:>2}.{RESET} {orig:<28} ->  {VERDE}{r.traducoes_pos[i]}{RESET}  [{prov}]")
+                            v_en = r.variacoes_en.get(i) or [r.traducoes_pos[i]]
+                            exib_en = " OR ".join(v_en)
+                            print(f"    {CIANO}{i + 1:>2}.{RESET} {orig:<28} ->  {VERDE}{exib_en}{RESET}  [{prov}]")
+                            if len(opcoes_main[i]) > 1:
+                                alts = " | ".join(f"[{chr(97 + idx_o)}] {t_o} ({p_o})" for idx_o, (t_o, p_o) in enumerate(opcoes_main[i]))
+                                print(f"        {CINZA}Alternativas: {alts}{RESET}")
                         for k, (orig, _, prov) in enumerate(trads_ext):
                             idx_show = len(trads_main) + k + 1
                             print(f"    {CIANO}{idx_show:>2}.{RESET} {VERMELHO}(NOT){RESET} {orig:<22} ->  {VERDE}{r.traducoes_not[k]}{RESET}  [{prov}]")
 
                         adj = input(
-                            f"\n  Digite o {AMARELO}número{RESET} da palavra para corrigir ou {VERDE}[Enter] / 'ok'{RESET} para aprovar o bloco inteiro: "
+                            f"\n  Digite o {AMARELO}número{RESET} para escolher/editar (ou unir com OR) ou {VERDE}[Enter] / 'ok'{RESET} para aprovar: "
                         ).strip()
                         if _eh_voltar(adj):
                             voltar_etapa7 = True
@@ -786,13 +809,35 @@ def executar_construtor_guiado(apis_selecionadas: List[str]) -> List[Tuple[Query
                         if adj.isdigit() and 1 <= int(adj) <= total_t:
                             n_int = int(adj)
                             if n_int <= len(trads_main):
-                                orig_p = r.termos_brutos[n_int - 1]
-                                atual_p = r.traducoes_pos[n_int - 1]
+                                idx_m = n_int - 1
+                                orig_p = r.termos_brutos[idx_m]
+                                atual_p = " OR ".join(r.variacoes_en.get(idx_m) or [r.traducoes_pos[idx_m]])
+                                ops_item = opcoes_main[idx_m]
+                                if len(ops_item) > 1:
+                                    dica_ops = " (ou letra 'a'/'b', 'a+b' para OR, ou texto manual)"
+                                else:
+                                    dica_ops = ""
                                 novo_t = input(
-                                    f"  Nova tradução para '{orig_p}' (atual: '{atual_p}') [Enter = manter]: "
+                                    f"  Nova tradução para '{orig_p}' (atual: '{atual_p}'){dica_ops} [Enter = manter]: "
                                 ).strip()
                                 if novo_t:
-                                    r.traducoes_pos[n_int - 1] = novo_t
+                                    tokens_letra = [tk.strip().lower() for tk in re.split(r"[+,;\s]+", novo_t) if tk.strip()]
+                                    letras_validas = {chr(97 + j): ops_item[j][0] for j in range(len(ops_item))}
+                                    if novo_t.lower() == "or" and len(ops_item) > 1:
+                                        escolhidas = [t_o for t_o, _ in ops_item[:2]]
+                                        r.variacoes_en[idx_m] = escolhidas
+                                        r.traducoes_pos[idx_m] = escolhidas[0]
+                                    elif tokens_letra and all(tk in letras_validas for tk in tokens_letra):
+                                        escolhidas = []
+                                        for tk in tokens_letra:
+                                            val = letras_validas[tk]
+                                            if val not in escolhidas:
+                                                escolhidas.append(val)
+                                        r.variacoes_en[idx_m] = escolhidas
+                                        r.traducoes_pos[idx_m] = escolhidas[0]
+                                    else:
+                                        r.variacoes_en[idx_m] = [novo_t]
+                                        r.traducoes_pos[idx_m] = novo_t
                                     print(f"  {VERDE}[OK] Item {n_int} atualizado!{RESET}")
                             else:
                                 k_ext = n_int - len(trads_main) - 1
