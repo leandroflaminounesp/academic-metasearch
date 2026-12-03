@@ -2,6 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Dict, List, Tuple
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -94,6 +95,42 @@ def abrir_pasta_saida(pasta: Path) -> None:
         pass
 
 
+def desenhar_quadro(
+    titulo: str,
+    linhas_conteudo: List[str],
+    cor_borda: str = BarraProgressoVisual.CIANO,
+    largura: int = 78,
+) -> None:
+    """Desenha um card fechado com bordas arredondadas e cores ANSI no terminal."""
+    N = BarraProgressoVisual.NEGRITO
+    R = BarraProgressoVisual.RESET
+    C = cor_borda
+    largura_int = max(largura - 4, 20)
+
+    print(f"\n  {C}╭{'─' * (largura - 2)}╮{R}")
+    tit_clean = re.sub(r"\033\[[0-9;]*m", "", titulo)[:largura_int]
+    pad_tit = largura_int - len(tit_clean)
+    print(f"  {C}│{R} {N}{titulo}{R}{' ' * max(pad_tit, 0)} {C}│{R}")
+
+    if linhas_conteudo:
+        print(f"  {C}├{'─' * (largura - 2)}┤{R}")
+        for lin in linhas_conteudo:
+            lin_clean = re.sub(r"\033\[[0-9;]*m", "", lin)[:largura_int]
+            pad_lin = largura_int - len(lin_clean)
+            print(f"  {C}│{R} {lin}{' ' * max(pad_lin, 0)} {C}│{R}")
+
+    print(f"  {C}╰{'─' * (largura - 2)}╯{R}")
+
+
+def transicao_etapa(msg: str = "Avançando para a próxima etapa...") -> None:
+    """Imprime uma transição visual elegante com seta entre quadros."""
+    V = BarraProgressoVisual.VERDE
+    CINZA = BarraProgressoVisual.CINZA
+    R = BarraProgressoVisual.RESET
+    print(f"\n  {CINZA}│{R}")
+    print(f"  {V}▼ {msg}{R}")
+
+
 def _carregar_oai_padrao() -> List[OaiEndpoint]:
     oai_local = Path("data/oai_endpoints.example.txt")
     oai_repo = Path(__file__).resolve().parent.parent.parent / "data" / "oai_endpoints.example.txt"
@@ -109,51 +146,41 @@ def exibir_boas_vindas(online: bool, status_rede: str) -> None:
     N = BarraProgressoVisual.NEGRITO
     R = BarraProgressoVisual.RESET
     VERM = "\033[91m"
+    CINZA = BarraProgressoVisual.CINZA
 
     oai_lista = _carregar_oai_padrao()
     oai_nomes = ", ".join(ep.codigo for ep in oai_lista) if oai_lista else "nenhum configurado"
     badge_rede = f"{V}[ONLINE]{R}" if online else f"{VERM}[OFFLINE]{R}"
 
-    def _lin_sub(cod: str, nome: str, lista: str) -> str:
-        rotulo = f"{cod}) {nome}"
-        return f"      {C}{rotulo:<30}{R} -> {lista}"
-
     print(f"""
-{A}{'=' * 80}
-  {N}MOTOR FEDERADO DE BUSCA ACADÊMICA{R}  |  {badge_rede}{A}
-{'=' * 80}{R}
-  Consulte diversas bases científicas gratuitas ao mesmo tempo e receba resultados organizados.
+  {A}╭{'─' * 98}╮{R}
+  {A}│{R}  {N}MOTOR FEDERADO DE BUSCA ACADÊMICA{R}  |  {badge_rede}{' ' * 49}{A}│{R}
+  {A}├{'─' * 98}┤{R}
+  {A}│{R}  Consulte diversas bases científicas gratuitas ao mesmo tempo e receba resultados organizados.    {A}│{R}
+  {A}│{R}  Zero chaves de API | 100% Fontes Abertas Gratuitas | Metabusca Federada e Resiliente             {A}│{R}
+  {A}╰{'─' * 98}╯{R}
 
+  {N}TABELA DE GRUPOS E FONTES INTEGRADAS:{R}
 
-  {N}O QUE CADA GRUPO DE BASES COBRE:{R}
+  ┌──────┬──────────────────────┬─────────┬──────────────────────────────────────────┐
+  │ Cód. │ Grupo Temático       │ Fontes  │ Foco da Cobertura Bibliográfica          │
+  ├──────┼──────────────────────┼─────────┼──────────────────────────────────────────┤
+  │ {A}[1]{R}  │ geral                │ 9 bases │ Literatura mundial aberta multidisciplinar│
+  │      │   ├ 1a: Globais      │ (6)     │ OpenAlex, Crossref, DOAJ, OpenAIRE...    │
+  │      │   └ 1b: Brasil/LatAm │ (3)     │ BDTD, Oasisbr, LA Referencia             │
+  │ {A}[2]{R}  │ brasil               │ 2 subs  │ Teses, dissertações e produção nacional  │
+  │      │   ├ 2a: Portais      │ (3)     │ BDTD, Oasisbr, LA Referencia             │
+  │      │   └ 2b: OAI-PMH      │ (4)     │ UNESP, IPEA, UNICAMP, DIALNET            │
+  │ {A}[3]{R}  │ saude                │ 4 bases │ Medicina, saúde pública e biomédicas     │
+  │ {A}[4]{R}  │ educacao             │ 5 bases │ Educação, pedagogia e políticas (ERIC)   │
+  │ {A}[5]{R}  │ exatas (3 bases)     │ 3 bases │ Computação, engenharias, física (arXiv)  │
+  │ {A}[6]{R}  │ todos                │ 18 font │ 14 bases diretas + 4 repositórios OAI    │
+  └──────┴──────────────────────┴─────────┴──────────────────────────────────────────┘
 
-  * {A}[1] geral{R}    (9 bases)    — Literatura científica mundial aberta e multidisciplinar:
-{_lin_sub("1a", "Globais Abertas", ", ".join(SUBGRUPOS_CONECTORES["1a"]["apis"]))}
-{_lin_sub("1b", "Brasil & LatAm (Geral)", ", ".join(SUBGRUPOS_CONECTORES["1b"]["apis"]))}
-
-  * {A}[2] brasil{R}   (2 subgrupos) — Teses, dissertações e produção científica brasileira:
-{_lin_sub("2a", "Portais Nacionais/LatAm", ", ".join(SUBGRUPOS_CONECTORES["2a"]["apis"]))}
-{_lin_sub("2b", "Repositórios OAI-PMH", oai_nomes)}
-
-  * {A}[3] saude{R}    (4 bases)    — Medicina, saúde pública, ensaios clínicos e ciências da vida:
-{_lin_sub("3a", "Saúde & Biomedicina", ", ".join(SUBGRUPOS_CONECTORES["3a"]["apis"]))}
-{_lin_sub("3b", "Apoio Multidisciplinar", ", ".join(SUBGRUPOS_CONECTORES["3b"]["apis"]))}
-
-  * {A}[4] educacao{R} (5 bases)    — Educação, ensino, pedagogia e políticas educacionais:
-{_lin_sub("4a", "Educação (ERIC)", ", ".join(SUBGRUPOS_CONECTORES["4a"]["apis"]))}
-{_lin_sub("4b", "Apoio Aberto", ", ".join(SUBGRUPOS_CONECTORES["4b"]["apis"]))}
-
-  * {A}[5] exatas{R}   (3 bases)    — Computação, engenharias, física, preprints e datasets:
-{_lin_sub("5a", "Preprints & Datasets", ", ".join(SUBGRUPOS_CONECTORES["5a"]["apis"]))}
-{_lin_sub("5b", "Apoio Multidisciplinar", ", ".join(SUBGRUPOS_CONECTORES["5b"]["apis"]))}
-
-  * {A}[6] todos{R}    (18 fontes ativas) — Todas as 14 bases de busca direta + 4 repositórios OAI-PMH verificados.
-
-
-  {C}Nota:{R} Bases globais (OpenAlex, Crossref, DOAJ) também cobrem revistas indexadas no SciELO;
-        BDTD e Oasisbr cobrem teses e dissertações brasileiras (conectores legados como SciELO,
-        BrCris e HAL continuam disponíveis via CLI com --apis). Na etapa seguinte você pode
-        filtrar pelos números ou escolher uma base individual diretamente!
+  {C}Dica de Cobertura:{R}
+  - Revistas SciELO já são cobertas pelas bases globais (OpenAlex, Crossref, DOAJ).
+  - Teses e dissertações brasileiras são cobertas por BDTD, Oasisbr e repositórios OAI-PMH.
+  - Conectores legados (SciELO direto, BrCris, HAL) continuam disponíveis via CLI (--apis).
 """)
 
 
@@ -165,27 +192,21 @@ def _exibir_fontes_unificadas(
     mostrar_todas_marcadas: bool = False,
 ) -> List[Tuple[str, str]]:
     """
-    Exibe TODAS as fontes (REST + OAI-PMH) juntas em uma única lista numerada,
-    com cores distintas:
-      - Bases de busca direta: número Ciano + '*' Verde
-      - Repositórios OAI-PMH : número Amarelo + '+' Amarelo
-    Retorna o mapa sequencial [(tipo ['rest'|'oai'], codigo), ...].
+    Exibe todas as fontes organizadas em colunas verticais naturais (lendo de cima para baixo),
+    com numeração limpa e sem poluição visual.
     """
     A = BarraProgressoVisual.AMARELO
     V = BarraProgressoVisual.VERDE
     C = BarraProgressoVisual.CIANO
     N = BarraProgressoVisual.NEGRITO
     R = BarraProgressoVisual.RESET
+    CINZA = BarraProgressoVisual.CINZA
 
     oai_codigos_ativos = {ep.codigo for ep in oai_ativos}
     mapa_seq: List[Tuple[str, str]] = []
 
-    if mostrar_todas_marcadas:
-        rest_show = list(apis_base)
-        oai_show = [ep.codigo for ep in oai_base]
-    else:
-        rest_show = list(apis_ativas)
-        oai_show = [ep.codigo for ep in oai_ativos]
+    rest_show = list(apis_base) if mostrar_todas_marcadas else list(apis_ativas)
+    oai_show = [ep.codigo for ep in oai_base] if mostrar_todas_marcadas else [ep.codigo for ep in oai_ativos]
 
     total_ativas = len(apis_ativas) + len(oai_ativos)
     titulo_hdr = (
@@ -198,33 +219,44 @@ def _exibir_fontes_unificadas(
     num = 1
     if rest_show:
         print(f"  {C}[Bases de Busca Direta]{R}")
-        linha = []
+        rest_itens = []
         for nome in rest_show:
             ativo = nome in apis_ativas
-            marca = f"{V}*{R}" if ativo else " "
-            linha.append(f"{C}{num:>2}.{R}{marca}{nome:<19}")
-            mapa_seq.append(("rest", nome))
+            cor_num = V if ativo else CINZA
+            rest_itens.append((f"{cor_num}{num:>2}.{R} {nome:<16}", ("rest", nome)))
             num += 1
-            if len(linha) == 3:
-                print("    " + " ".join(linha))
-                linha = []
-        if linha:
-            print("    " + " ".join(linha))
+
+        # Formata em 3 colunas verticais (leitura de cima para baixo)
+        n_linhas = (len(rest_itens) + 2) // 3
+        for r in range(n_linhas):
+            cols_txt = []
+            for col in range(3):
+                idx = col * n_linhas + r
+                if idx < len(rest_itens):
+                    cols_txt.append(rest_itens[idx][0])
+            print("    " + "   ".join(cols_txt))
+        for _, par in rest_itens:
+            mapa_seq.append(par)
 
     if oai_show:
         print(f"  {A}[Repositórios Universitários OAI-PMH (colheita de catálogo)]{R}")
-        linha = []
+        oai_itens = []
         for cod in oai_show:
             ativo = cod in oai_codigos_ativos
-            marca = f"{A}+{R}" if ativo else " "
-            linha.append(f"{A}{num:>2}.{R}{marca}{cod:<19}")
-            mapa_seq.append(("oai", cod))
+            cor_num = A if ativo else CINZA
+            oai_itens.append((f"{cor_num}{num:>2}.{R} {cod:<20}", ("oai", cod)))
             num += 1
-            if len(linha) == 3:
-                print("    " + " ".join(linha))
-                linha = []
-        if linha:
-            print("    " + " ".join(linha))
+
+        n_linhas_oai = (len(oai_itens) + 1) // 2
+        for r in range(n_linhas_oai):
+            cols_txt = []
+            for col in range(2):
+                idx = col * n_linhas_oai + r
+                if idx < len(oai_itens):
+                    cols_txt.append(oai_itens[idx][0])
+            print("    " + "   ".join(cols_txt))
+        for _, par in oai_itens:
+            mapa_seq.append(par)
 
     return mapa_seq
 
@@ -240,13 +272,13 @@ def _selecionar_fontes_reversivel(
     VERM = "\033[91m"
 
     while True:
-        print(f"\n  {C}{N}1. SELEÇÃO DE GRUPOS, SUBGRUPOS OU BASES INDIVIDUAIS:{R}")
-        print(
-            f"  {C}Dica:{R} Se não souber qual escolher, digite {A}6{R} (todos) e filtre pelos números na etapa seguinte."
-        )
-        print(
-            f"  {C}Exemplos:{R} {A}oasisbr{R} (só 1 base) | {A}bdtd, oasisbr{R} (2 bases) | "
-            f"{A}2a{R} (subgrupo) | {A}1{R} (geral) | {A}1, 3{R} (geral+saúde) | {A}6{R} (todos)"
+        desenhar_quadro(
+            "[ETAPA 1/4]  1. SELEÇÃO DE FONTES (GRUPOS, SUBGRUPOS OU BASES)",
+            [
+                "Dica: Se não souber qual escolher, digite 6 (todos) e filtre pelos números.",
+                "Exemplos: oasisbr | bdtd, oasisbr | 2a | 1 (geral) | 1, 3 (geral+saúde) | 6",
+            ],
+            cor_borda=BarraProgressoVisual.CIANO,
         )
         while True:
             escolha_raw = input(
@@ -343,9 +375,14 @@ def _previsualizar_e_personalizar_por_indexer(
     estado = _reconstruir_estado()
 
     while True:
-        print(f"\n  {A}{'=' * 80}")
-        print(f"  {N}PRÉ-VISUALIZAÇÃO: BUSCAS E ADAPTAÇÃO POR INDEXADOR ({len(estado)} consulta(s)){R}{A}")
-        print(f"  {'=' * 80}{R}")
+        desenhar_quadro(
+            f"PRÉ-VISUALIZAÇÃO: ADAPTAÇÃO POR INDEXADOR ({len(estado)} consulta(s))",
+            [
+                "Cada indexador recebe a query formatada para seus limites e sintaxe.",
+                "O filtro NOT completo e pontuação BM25 são aplicados localmente com rigor.",
+            ],
+            cor_borda=BarraProgressoVisual.AMARELO,
+        )
 
         limite_exib = len(estado) if len(estado) <= 12 else 6
         for idx_q, (qi, idioma, apis_alvo, mapa) in enumerate(estado[:limite_exib], start=1):
@@ -356,9 +393,9 @@ def _previsualizar_e_personalizar_por_indexer(
             for api in apis_alvo:
                 q_adapt, st, nota = mapa[api]
                 cor = V if st == "OK" else (C if st == "ADAPTADA" else VERM)
-                print(f"\n      {cor}[{st:<8}]{R} {api:<14} -> {q_adapt}")
+                print(f"      {cor}[{st:<8}]{R} {api:<14} -> {q_adapt}")
                 if st != "OK":
-                    print(f"                                   {C}Motivo:{R} {nota}")
+                    print(f"                                   {CINZA}Motivo:{R} {nota}")
 
         if len(estado) > limite_exib:
             print(
@@ -367,12 +404,12 @@ def _previsualizar_e_personalizar_por_indexer(
 
         print(f"\n  {N}O QUE DESEJA FAZER?{R}")
         print(f"    {V}[1]{R} Aprovar pré-visualização e INICIAR BUSCA agora")
-        print(f"    {C}[2]{R} Editar ou EXCLUIR uma busca/tema da lista (sem perder os outros)")
-        print(f"    {C}[3]{R} Ajustar expressão apenas para um indexador específico (ex: doaj, arxiv)")
+        print(f"    {C}[2]{R} Editar ou EXCLUIR uma busca da lista")
+        print(f"    {C}[3]{R} Ajustar expressão apenas para um indexador específico")
         print(f"    {A}[4]{R} Voltar para refazer as buscas do início")
-        escolha = input("  Escolha [Enter = 1]: ").strip() or "1"
+        escolha = input("  Escolha [Enter = 1]: ").strip().lower() or "1"
 
-        if escolha == "4":
+        if escolha in ("4", "v", "voltar"):
             return "voltar", [], lista_q
 
         if escolha == "2":
@@ -383,7 +420,7 @@ def _previsualizar_e_personalizar_por_indexer(
                 print(f"    {CINZA}... (exibindo 25 de {len(estado)}) ...{R}")
             print(f"  {C}Dica:{R} digite o número (ex: 2), ou 'pt' para excluir todas PT, ou 'en' para excluir todas EN.")
             alvo_raw = input("  Qual busca editar/excluir [Enter = voltar]: ").strip().lower()
-            if not alvo_raw:
+            if not alvo_raw or alvo_raw in ("v", "voltar"):
                 continue
             if alvo_raw in ("pt", "en"):
                 restantes = [(q, idm) for (q, idm) in lista_q if idm != alvo_raw]
@@ -496,9 +533,17 @@ def executar_modo_interativo() -> int:
     # 1. Seleção Combinatória e Unificada de Fontes
     oai_disponiveis = _carregar_oai_padrao()
     apis_sel, oai_endpoints, bloco_label = _selecionar_fontes_reversivel(oai_disponiveis)
+    transicao_etapa("Fontes confirmadas! Definindo identificação da pesquisa...")
 
     # 2. Identificação da Pesquisa (Pasta exclusiva)
-    print(f"\n  {C}{N}2. IDENTIFICAÇÃO DA PESQUISA:{R}")
+    desenhar_quadro(
+        "[ETAPA 2/4]  2. IDENTIFICAÇÃO DA PESQUISA",
+        [
+            "Cada pesquisa recebe uma pasta exclusiva e isolada em pesquisas/<nome>/",
+            "O arquivo raiz DESCRITORES_MODELO.txt permanece 100% protegido.",
+        ],
+        cor_borda=BarraProgressoVisual.AMARELO,
+    )
     base_pesquisas = Path("pesquisas")
     recriar_txt = False
     while True:
@@ -531,9 +576,17 @@ def executar_modo_interativo() -> int:
     pasta_pesquisa, caminho_txt = criar_workspace_pesquisa(
         nome_pesquisa, base_dir=base_pesquisas, recriar_txt=recriar_txt
     )
+    transicao_etapa("Pesquisa configurada! Registrando identificação cortês...")
 
     # 3. E-mail Acadêmico
-    print(f"\n  {C}{N}3. IDENTIFICAÇÃO ACADÊMICA (para prioridade de tráfego nas APIs):{R}")
+    desenhar_quadro(
+        "[ETAPA 3/4]  3. IDENTIFICAÇÃO ACADÊMICA (POLITE POOL)",
+        [
+            "E-mail institucional opcional para ganho de prioridade nas APIs abertas.",
+            "Não exige cadastro nem senha (Crossref/OpenAlex Polite Pool).",
+        ],
+        cor_borda=BarraProgressoVisual.CIANO,
+    )
     email_padrao = os.getenv("ACADEMIC_EMAIL", "pesquisador@instituicao.br")
     while True:
         digitado = input(f"  Informe seu e-mail institucional [Enter = {A}{email_padrao}{R}]: ").strip()
@@ -547,10 +600,17 @@ def executar_modo_interativo() -> int:
 
     # 4. Definição das Buscas + Pré-Visualização com Edição/Exclusão
     queries_finais: List[QueryItem] = []
+    transicao_etapa("Identificação validada! Definindo estratégia de busca...")
+
     while True:
-        print(f"\n  {C}{N}4. DEFINIÇÃO DAS BUSCAS / DESCRITORES:{R}")
-        print(f"    {V}[1]{R} Assistente Guiado no Terminal (monta os descritores booleanos de maneira simplificada)")
-        print(f"    {C}[2]{R} Modo Avançado: abrir e editar o arquivo '{caminho_txt.name}' manualmente")
+        desenhar_quadro(
+            "[ETAPA 4/4]  4. DEFINIÇÃO DAS BUSCAS / DESCRITORES",
+            [
+                f"[1] Assistente Guiado no Terminal (monta expressões booleanas passo a passo)",
+                f"[2] Modo Avançado: editar o arquivo '{caminho_txt.name}' manualmente",
+            ],
+            cor_borda=BarraProgressoVisual.VERDE,
+        )
         modo = input("  Escolha [Enter = 1]: ").strip() or "1"
 
         if modo == "1":

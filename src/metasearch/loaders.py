@@ -36,6 +36,43 @@ TEMPLATE_KEYWORDS_TXT = """# ===================================================
 # Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
 # Operadores: "frase exata" | AND | OR | NOT | ( ... )
 # ------------------------------------------------------------------------------
+# TABELA DE LIMITES, SINTAXE E LINKS OFICIAIS DOS INDEXADORES
+# ------------------------------------------------------------------------------
+#  Indexador         | Limite Chars | Sintaxe              | Documentação Oficial
+#  ------------------+--------------+----------------------+---------------------------------------------------
+#  DOAJ              | ~120 chars   | Compacta (URL)       | https://doaj.org/api/v3/docs
+#  PubMed / NCBI     | ~150 chars   | Texto livre          | https://www.ncbi.nlm.nih.gov/books/NBK25501/
+#  arXiv             | ~150 chars   | Texto livre          | https://arxiv.org/help/api/user-manual
+#  ERIC              | ~160 chars   | Texto livre          | https://eric.ed.gov/?api
+#  Crossref          | ~180 chars   | Texto livre          | https://api.crossref.org/swagger-ui/index.html
+#  Europe PMC        | ~180 chars   | Texto livre          | https://europepmc.org/RestfulWebService
+#  DataCite          | ~180 chars   | Texto livre          | https://support.datacite.org/docs/api
+#  Zenodo            | ~200 chars   | Sem ':' ou '/'       | https://developers.zenodo.org/
+#  Harvard Dataverse | ~200 chars   | Booleana simples     | https://guides.dataverse.org/en/latest/api/
+#  BDTD (IBICT)      | ~200 chars   | Booleana simples(PT) | https://bdtd.ibict.br/vufind/api/v1/search
+#  Oasisbr (IBICT)   | ~200 chars   | Booleana simples(PT) | https://oasisbr.ibict.br/vufind/api/v1/search
+#  LA Referencia     | ~200 chars   | Booleana (PT/ES)     | https://www.lareferencia.info/vufind/api/v1/search
+#  OpenAIRE Graph    | ~180 chars   | Texto livre          | https://develop.openaire.eu/
+#  OpenAlex          | ~250 chars   | Booleana completa    | https://docs.openalex.org/how-to-use-the-api/api-overview
+#  SciELO (legado)   | ~180 chars   | Booleana simples     | https://search.scielo.org/ (--apis scielo)
+#  BrCris (legado)   | ~200 chars   | Booleana simples     | https://brcris.ibict.br/ (--apis brcris)
+#  HAL (legado)      | ~220 chars   | Booleana completa    | https://api.hal.science/ (--apis hal)
+#  OAI-PMH Repos     | Lotes XML    | Colheita por lotes   | http://www.openarchives.org/OAI/openarchivesprotocol.html
+# ==============================================================================
+# >>> ALTERE AQUI EMBAIXO COM OS SEUS DESCRITORES E SALVE (Ctrl + S) <<<
+# ==============================================================================
+
+TEMA_2_TERMOS | "open science" AND "reproducibility"
+TEMA_3_TERMOS | ("smart cities" OR "cidades inteligentes") AND "governance"
+TEMA_4_TERMOS | ("industry 4.0" OR "indústria 4.0") AND "supply chain" AND "SMEs"
+TEMA_5_TERMOS | ("higher education" OR "ensino superior") AND "AI" AND "ethics" NOT "games"
+TEMA_6_TERMOS | ("energy transition" OR "energia solar") AND ("policy" OR "innovation") AND "brazil" NOT "oil"
+TEMA_LIMITE_120 | ("defense industrial base" OR "indústria de defesa") AND ("technology transfer" OR "offset") AND "innovation"
+# MODO AVANÇADO (.TXT) — ALTERE NO FINAL E SALVE (Ctrl + S)
+# ==============================================================================
+# Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
+# Operadores: "frase exata" | AND | OR | NOT | ( ... )
+# ------------------------------------------------------------------------------
 # TABELA DE LIMITES DOS INDEXADORES (referência rápida)
 # ------------------------------------------------------------------------------
 #  Indexador         | Máx. Caracteres | Máx. Blocos | Sintaxe

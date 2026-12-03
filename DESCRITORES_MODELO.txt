@@ -4,22 +4,28 @@
 # Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
 # Operadores: "frase exata" | AND | OR | NOT | ( ... )
 # ------------------------------------------------------------------------------
-# TABELA DE LIMITES DOS INDEXADORES (referência rápida)
+# TABELA DE LIMITES, SINTAXE E LINKS OFICIAIS DOS INDEXADORES
 # ------------------------------------------------------------------------------
-#  Indexador         | Máx. Caracteres | Máx. Blocos | Sintaxe
-#  ------------------+-----------------+-------------+--------------------------
-#  DOAJ              | ~120 chars      | 4 blocos    | Booleana compacta (URL)
-#  PubMed / arXiv    | ~150 chars      | 2 a 3       | Texto livre
-#  ERIC              | ~160 chars      | 2 a 3       | Texto livre
-#  Crossref/OpenAIRE | ~180 chars      | 2 a 4       | Texto livre
-#  EuropePMC/DataCt  | ~180 chars      | 2 a 4       | Texto livre
-#  SciELO (legado)   | ~180 chars      | 2 a 4       | Booleana simples (--apis)
-#  Zenodo/Dataverse  | ~200 chars      | 2 a 5       | Booleana (sem ':' ou '/')
-#  BDTD / Oasisbr    | ~200 chars      | 2 a 4       | Booleana simples (PT)
-#  BrCris (legado)   | ~200 chars      | 2 a 4       | Booleana simples (--apis)
-#  LA Referencia     | ~200 chars      | 2 a 4       | Booleana simples (PT/ES)
-#  OpenAlex          | ~250 chars      | 2 a 6       | Booleana completa
-#  HAL (legado)      | ~220 chars      | 2 a 6       | Booleana completa (--apis)
+#  Indexador         | Limite Chars | Sintaxe              | Documentação Oficial
+#  ------------------+--------------+----------------------+---------------------------------------------------
+#  DOAJ              | ~120 chars   | Compacta (URL)       | https://doaj.org/api/v3/docs
+#  PubMed / NCBI     | ~150 chars   | Texto livre          | https://www.ncbi.nlm.nih.gov/books/NBK25501/
+#  arXiv             | ~150 chars   | Texto livre          | https://arxiv.org/help/api/user-manual
+#  ERIC              | ~160 chars   | Texto livre          | https://eric.ed.gov/?api
+#  Crossref          | ~180 chars   | Texto livre          | https://api.crossref.org/swagger-ui/index.html
+#  Europe PMC        | ~180 chars   | Texto livre          | https://europepmc.org/RestfulWebService
+#  DataCite          | ~180 chars   | Texto livre          | https://support.datacite.org/docs/api
+#  Zenodo            | ~200 chars   | Sem ':' ou '/'       | https://developers.zenodo.org/
+#  Harvard Dataverse | ~200 chars   | Booleana simples     | https://guides.dataverse.org/en/latest/api/
+#  BDTD (IBICT)      | ~200 chars   | Booleana simples(PT) | https://bdtd.ibict.br/vufind/api/v1/search
+#  Oasisbr (IBICT)   | ~200 chars   | Booleana simples(PT) | https://oasisbr.ibict.br/vufind/api/v1/search
+#  LA Referencia     | ~200 chars   | Booleana (PT/ES)     | https://www.lareferencia.info/vufind/api/v1/search
+#  OpenAIRE Graph    | ~180 chars   | Texto livre          | https://develop.openaire.eu/
+#  OpenAlex          | ~250 chars   | Booleana completa    | https://docs.openalex.org/how-to-use-the-api/api-overview
+#  SciELO (legado)   | ~180 chars   | Booleana simples     | https://search.scielo.org/ (--apis scielo)
+#  BrCris (legado)   | ~200 chars   | Booleana simples     | https://brcris.ibict.br/ (--apis brcris)
+#  HAL (legado)      | ~220 chars   | Booleana completa    | https://api.hal.science/ (--apis hal)
+#  OAI-PMH Repos     | Lotes XML    | Colheita por lotes   | http://www.openarchives.org/OAI/openarchivesprotocol.html
 # ==============================================================================
 # >>> ALTERE AQUI EMBAIXO COM OS SEUS DESCRITORES E SALVE (Ctrl + S) <<<
 # ==============================================================================

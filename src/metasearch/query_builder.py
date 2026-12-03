@@ -175,23 +175,42 @@ def _aplicar_ajuste_aspas(expr: str, aspas_atual: List[bool]) -> List[bool]:
     limpo = (expr or "").strip().lower()
     if not limpo:
         return list(aspas_atual)
-    if limpo in ("todas", "all"):
+    if limpo in ("todas", "all", "+"):
         return [True] * len(aspas_atual)
-    if limpo in ("nenhuma", "none", "0"):
+    if limpo in ("nenhuma", "none", "0", "-"):
         return [False] * len(aspas_atual)
 
     resultado = list(aspas_atual)
     for tok in re.split(r"[,;\s]+", limpo):
         if not tok:
             continue
-        retirar = tok.startswith("-")
-        bruto = tok[1:] if retirar else tok
+        if tok.startswith("-"):
+            bruto = tok[1:]
+            forcar_off = True
+            forcar_on = False
+        elif tok.startswith("+"):
+            bruto = tok[1:]
+            forcar_off = False
+            forcar_on = True
+        else:
+            bruto = tok
+            forcar_off = False
+            forcar_on = False
+
         if not bruto.isdigit():
-            raise ValueError(f"'{tok}' inválido. Digite os números para adicionar aspas (ex: 1, 3) ou '-num' para tirar.")
+            raise ValueError(f"'{tok}' inválido. Digite os números (ex: 1, 3), 'todas' ou 'nenhuma'.")
         idx = int(bruto)
         if idx < 1 or idx > len(resultado):
             raise ValueError(f"Número {idx} fora do intervalo (1 a {len(resultado)}).")
-        resultado[idx - 1] = not retirar
+
+        pos = idx - 1
+        if forcar_off:
+            resultado[pos] = False
+        elif forcar_on:
+            resultado[pos] = True
+        else:
+            # Toggle intuitivo: se estava sem aspas, coloca; se ja tinha, tira!
+            resultado[pos] = not resultado[pos]
     return resultado
 
 
@@ -405,8 +424,9 @@ def executar_construtor_guiado(apis_selecionadas: List[str]) -> List[Tuple[Query
                 for i, t in enumerate(r.termos_brutos, start=1):
                     marca = f'{VERDE}[COM ASPAS "..."]{RESET}' if r.aspas_map.get(i - 1) else f"{CINZA}[SEM ASPAS    ]{RESET}"
                     print(f"    {i:>2}. {marca} {t}")
+                print(f"  {CINZA}Dica: digitar o número alterna (coloca/retira). Digite 'todas' ou 'nenhuma' para tudo.{RESET}")
                 resp = input(
-                    "  Digite os números para ADICIONAR aspas (ex: 1, 3), 'todas', '-num' para retirar, ou [Enter]: "
+                    "  Alternar aspas (ex: 1, 3 | 'todas' | 'nenhuma') [Enter = confirmar]: "
                 ).strip()
                 if _eh_voltar(resp):
                     etapa = 2
