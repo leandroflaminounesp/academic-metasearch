@@ -2,7 +2,7 @@
 
 > **Trilha de Pesquisa** · **Versão `1.4.0`** · **100% Fontes Abertas e Gratuitas (Zero Chaves de API)** · **LGPD & Testes Offline**
 
-Ferramenta computacional modular em Python para metabusca simultânea em **18 fontes científicas ativas e gratuitas** (14 indexadores REST de busca direta + 4 repositórios universitários e de pesquisa via OAI-PMH, além de 3 conectores legados opcionais via CLI). Equipada com **Construtor Booleano Guiado no terminal**, revisão gramatical, tradução paralela opcional para o Inglês, adaptação automática por indexador e exportação estruturada em **Excel (`.xlsx`)**, **CSV**, **SQLite** e **Log de Auditoria**.
+Ferramenta computacional modular em Python para metabusca simultânea em **18 fontes científicas ativas e gratuitas** (14 indexadores REST de busca direta + 4 repositórios universitários e de pesquisa via OAI-PMH, além de 3 conectores legados opcionais via CLI). Equipada com **Construtor Booleano Guiado no terminal**, revisão gramatical, adaptação automática por indexador e exportação estruturada em **Excel (`.xlsx`)**, **CSV**, **SQLite** e **Log de Auditoria**.
 
 ---
 
@@ -18,7 +18,7 @@ Na pesquisa acadêmica — como em revisões bibliográficas, dissertações e l
 > [!TIP]
 > **Como o `academic-metasearch` resolve:**
 > - Conduz a montagem booleana passo a passo no terminal (com controle de aspas, exclusões `NOT` e combinações automáticas);
-> - Corrige ortografia/acentuação em Português preservando siglas (`ETEC`, `BNDES`, `UFSM`) e sugere **Lista Paralela em Inglês**;
+> - Corrige ortografia/acentuação em Português preservando siglas (`ETEC`, `BNDES`, `UFSM`);
 > - Adapta e pré-visualiza a expressão para cada indexador respeitando seus limites antes de disparar;
 > - Deduplica e entrega tudo isolado em `pesquisas/<nome>/` com planilha formatada, CSV e auditoria com diagnósticos `E01–E08`.
 

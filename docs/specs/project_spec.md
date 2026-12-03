@@ -6,7 +6,7 @@
 
 ## 1. Objetivo
 
-Fornecer uma estação computacional modular e reprodutível para consulta simultânea (metabusca) em **18 fontes acadêmicas ativas 100% gratuitas e sem chave de API** (14 APIs REST + 4 repositórios OAI-PMH, além de 3 conectores legados opcionais via CLI: `scielo`, `brcris`, `hal`), oferecendo Construtor Booleano Guiado no terminal, revisão ortográfica e tradução opcional, adaptação personalizada por indexador, filtragem local e exportação deduplicada.
+Fornecer uma estação computacional modular e reprodutível para consulta simultânea (metabusca) em **18 fontes acadêmicas ativas 100% gratuitas e sem chave de API** (14 APIs REST + 4 repositórios OAI-PMH, além de 3 conectores legados opcionais via CLI: `scielo`, `brcris`, `hal`), oferecendo Construtor Booleano Guiado no terminal, revisão ortográfica (PT-BR), adaptação personalizada por indexador, filtragem local e exportação deduplicada.
 
 ---
 
@@ -16,7 +16,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
    - Verificação inicial de conexão (`ONLINE` / `OFFLINE`).
    - Seleção combinatória e numérica unificada de grupos, subgrupos, bases individuais ou repositórios OAI-PMH.
    - Criação de espaço isolado por pesquisa em `pesquisas/<nome>/<nome>.txt` (sem alterar `DESCRITORES_MODELO.txt`).
-   - Construtor Guiado em 7 etapas reversíveis (aspas, exclusões `NOT`, combinações livres ou esgotamento automático, correção ortográfica protegendo siglas e tradução pública paralela para Inglês) ou Modo Avançado via `.txt`.
+   - Construtor Guiado em 7 etapas reversíveis (aspas, exclusões `NOT`, combinações livres ou esgotamento automático, correção ortográfica protegendo siglas) ou Modo Avançado via `.txt`.
    - Pré-visualização com edição/exclusão de temas e ajuste fino por indexador.
 
 2. **Execução direta via CLI (`main.py --keywords ...`):**

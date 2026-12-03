@@ -210,15 +210,14 @@ def test_traducao_cientifica_comparativa_wikipedia_e_preserva_sigla(mock_get):
     assert any(t == "industrial defense base (BID)" and p == "MyMemory" for t, p in opcoes)
 
 
-def test_query_builder_renderiza_variacoes_en_unidas_com_or():
+def test_query_builder_renderiza_variacoes_pt_unidas_com_or():
     from metasearch.query_builder import _LinhaManual, _TemaRascunho, _render_linha_manual
 
     rasc = _TemaRascunho(
         termos_brutos=["encomenda tecnológica", "inovação"],
         aspas_map={0: True, 1: False},
-        traducoes_pos={0: "technological procurement", 1: "innovation"},
-        variacoes_en={0: ["technological procurement", "technological order"], 1: ["innovation"]},
+        variacoes_pt={0: ["encomenda tecnológica"], 1: ["inovação", "inovacao"]},
     )
     linha = _LinhaManual(indices_pos=[0, 1], operador="AND")
-    expr = _render_linha_manual(linha, [0, 1], rasc, usar_en=True, not_list=["games"])
-    assert expr == '("technological procurement" OR "technological order") AND innovation NOT games'
+    expr = _render_linha_manual(linha, 2, rasc, not_list=["jogos"])
+    assert expr == '"encomenda tecnológica" AND (inovação OR inovacao) NOT jogos'

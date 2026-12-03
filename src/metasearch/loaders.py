@@ -33,6 +33,9 @@ NOMES_PESQUISA_RESERVADOS = {
 TEMPLATE_KEYWORDS_TXT = """# ==============================================================================
 # MODO AVANÇADO (.TXT) — ALTERE NO FINAL E SALVE (Ctrl + S)
 # ==============================================================================
+# NOTA: Este arquivo raiz é o modelo permanente e protegido de referência.
+# Cada pesquisa gera sua própria cópia isolada em pesquisas/<nome>/<nome>.txt,
+# preservando suas regras de sintaxe e limites intactos no repositório.
 # Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
 # Operadores: "frase exata" | AND | OR | NOT | ( ... )
 # ------------------------------------------------------------------------------
@@ -58,37 +61,6 @@ TEMPLATE_KEYWORDS_TXT = """# ===================================================
 #  BrCris (legado)   | ~200 chars   | Booleana simples     | https://brcris.ibict.br/ (--apis brcris)
 #  HAL (legado)      | ~220 chars   | Booleana completa    | https://api.hal.science/ (--apis hal)
 #  OAI-PMH Repos     | Lotes XML    | Colheita por lotes   | http://www.openarchives.org/OAI/openarchivesprotocol.html
-# ==============================================================================
-# >>> ALTERE AQUI EMBAIXO COM OS SEUS DESCRITORES E SALVE (Ctrl + S) <<<
-# ==============================================================================
-
-TEMA_2_TERMOS | "open science" AND "reproducibility"
-TEMA_3_TERMOS | ("smart cities" OR "cidades inteligentes") AND "governance"
-TEMA_4_TERMOS | ("industry 4.0" OR "indústria 4.0") AND "supply chain" AND "SMEs"
-TEMA_5_TERMOS | ("higher education" OR "ensino superior") AND "AI" AND "ethics" NOT "games"
-TEMA_6_TERMOS | ("energy transition" OR "energia solar") AND ("policy" OR "innovation") AND "brazil" NOT "oil"
-TEMA_LIMITE_120 | ("defense industrial base" OR "indústria de defesa") AND ("technology transfer" OR "offset") AND "innovation"
-# MODO AVANÇADO (.TXT) — ALTERE NO FINAL E SALVE (Ctrl + S)
-# ==============================================================================
-# Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
-# Operadores: "frase exata" | AND | OR | NOT | ( ... )
-# ------------------------------------------------------------------------------
-# TABELA DE LIMITES DOS INDEXADORES (referência rápida)
-# ------------------------------------------------------------------------------
-#  Indexador         | Máx. Caracteres | Máx. Blocos | Sintaxe
-#  ------------------+-----------------+-------------+--------------------------
-#  DOAJ              | ~120 chars      | 4 blocos    | Booleana compacta (URL)
-#  PubMed / arXiv    | ~150 chars      | 2 a 3       | Texto livre
-#  ERIC              | ~160 chars      | 2 a 3       | Texto livre
-#  Crossref/OpenAIRE | ~180 chars      | 2 a 4       | Texto livre
-#  EuropePMC/DataCt  | ~180 chars      | 2 a 4       | Texto livre
-#  SciELO (legado)   | ~180 chars      | 2 a 4       | Booleana simples (--apis)
-#  Zenodo/Dataverse  | ~200 chars      | 2 a 5       | Booleana (sem ':' ou '/')
-#  BDTD / Oasisbr    | ~200 chars      | 2 a 4       | Booleana simples (PT)
-#  BrCris (legado)   | ~200 chars      | 2 a 4       | Booleana simples (--apis)
-#  LA Referencia     | ~200 chars      | 2 a 4       | Booleana simples (PT/ES)
-#  OpenAlex          | ~250 chars      | 2 a 6       | Booleana completa
-#  HAL (legado)      | ~220 chars      | 2 a 6       | Booleana completa (--apis)
 # ==============================================================================
 # >>> ALTERE AQUI EMBAIXO COM OS SEUS DESCRITORES E SALVE (Ctrl + S) <<<
 # ==============================================================================

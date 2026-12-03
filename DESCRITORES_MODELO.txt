@@ -1,6 +1,12 @@
 # ==============================================================================
 # MODO AVANÇADO (.TXT) — ALTERE NO FINAL E SALVE (Ctrl + S)
 # ==============================================================================
+# ==============================================================================
+# MODO AVANÇADO (.TXT) — ALTERE NO FINAL E SALVE (Ctrl + S)
+# ==============================================================================
+# NOTA: Este arquivo raiz é o modelo permanente e protegido de referência.
+# Cada pesquisa gera sua própria cópia isolada em pesquisas/<nome>/<nome>.txt,
+# preservando suas regras de sintaxe e limites intactos no repositório.
 # Regras: linhas com '#' são ignoradas | Formato: NOME_DO_EIXO | expressão
 # Operadores: "frase exata" | AND | OR | NOT | ( ... )
 # ------------------------------------------------------------------------------

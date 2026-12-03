@@ -219,7 +219,7 @@ def resolver_selecao_combinada(expressao: str) -> Tuple[List[str], bool, List[st
                     etiquetas.append("2b")
         else:
             raise ValueError(
-                f"Opção '{tok}' não reconhecida. Use números (1 a 6), subgrupos (1a, 2a, 2b...), nomes de blocos ou bases."
+                f"Opção '{tok}' não reconhecida. Use códigos conforme a Etapa 1.1: grupos (1 a 6 ou nomes), subgrupos (1a..5b) ou nomes de bases."
             )
 
     finais = [a for a in selecionadas if a not in exclusoes]

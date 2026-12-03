@@ -7,7 +7,21 @@ from metasearch.connectors import (
     filtrar_itens_por_entrada,
     resolver_selecao_combinada,
 )
-from metasearch.interactive import executar_modo_interativo
+from metasearch.interactive import executar_modo_interativo, exibir_boas_vindas
+from metasearch.query_builder import LARGURA_QUADRO, vis_len
+
+
+def test_quadros_e_boas_vindas_tem_bordas_alinhadas(capsys):
+    exibir_boas_vindas(True, "Conexão ativa")
+    out = capsys.readouterr().out
+    linhas_borda = [
+        ln for ln in out.splitlines()
+        if any(ch in ln for ch in ("╭", "├", "│", "╰"))
+    ]
+    assert len(linhas_borda) > 20
+    largura_esperada = 2 + LARGURA_QUADRO
+    for ln in linhas_borda:
+        assert vis_len(ln) == largura_esperada, f"Linha desalinhada ({vis_len(ln)} != {largura_esperada}): {ln}"
 
 
 def test_resolver_selecao_combinada_individual_e_todos():
@@ -63,19 +77,20 @@ def test_modo_interativo_todos_unificado_18_fontes_e_filtro_misto(tmp_path, monk
 
     # 1..14 = REST (BASES_ATIVAS_PADRAO), 15..18 = OAI-PMH (15=REPOSITORIO_UNESP, 16=REPOSITORIO_IPEA)
     respostas = iter([
-        "s",                      # Trava [s/n]
-        "6",                      # Seleciona 'todos' (23 fontes unificadas)
-        "s",                      # Confirma seleção
-        "2",                      # Escolher pelos números na lista unificada 1..23
+        "s",                      # Trava [Sim/Não]
+        "6",                      # Etapa 1.1: seleciona 'todos' (18 fontes ativas)
+        "s",                      # Confirma seleção -> Etapa 1.2
+        "2",                      # Etapa 1.2: filtro numérico
         "1, 3, 15, 16",           # Filtra REST e OAI-PMH juntos de uma vez!
-        "1",                      # Confirma fontes e avança (etapa única!)
-        "DESCRITORES_MODELO",     # Bloqueado
-        "pesquisa_01",            # Nome da pesquisa
-        "pesquisador@unesp.br",   # E-mail
-        "s",                      # Confirma e-mail
-        "2",                      # Modo Avançado (.txt)
-        "s",                      # Carregar pré-visualização
-        "1",                      # Aprovar e rodar
+        "1",                      # Confirma fontes -> Etapa 2
+        "DESCRITORES_MODELO",     # Etapa 2: bloqueado
+        "pesquisa_01",            # Etapa 2: nome válido
+        "s",                      # Etapa 2: confirma nome da pesquisa -> Etapa 3
+        "pesquisador@unesp.br",   # Etapa 3: e-mail
+        "s",                      # Etapa 3: confirma e-mail -> Etapa 4.1
+        "2",                      # Etapa 4.1: Modo Avançado (.txt)
+        "s",                      # Carrega pré-visualização (4.2)
+        "1",                      # Aprova e roda
     ])
 
     with (
@@ -102,46 +117,34 @@ def test_modo_interativo_construtor_livre_aspas_zeradas_e_edicao_manual_ortograf
     monkeypatch.chdir(tmp_path)
 
     respostas = iter([
-        "s",                                             # Iniciar
+        "s",                                             # Iniciar nova pesquisa
         "oasisbr, bdtd",                                 # Seleciona 2 indexadores diretos
         "s",                                             # Confirma seleção
         "1",                                             # Confirma fontes
-        "etec_pesquisa",                                 # Nome
-        "pesquisador@unesp.br",                          # E-mail
-        "s",                                             # Confirma e-mail
-        "1",                                             # Modo [1] Assistente Guiado
-        "ETEC",                                          # Etapa 1: nome
-        "",                                              # Confirma Etapa 1
-        "encomenda tecnologica (ETEC); inovacao; jogos", # Etapa 2: termos
-        "",                                              # Confirma Etapa 2
-        "1",                                             # Etapa 3: ADICIONA aspas apenas no item 1
-        "",                                              # Confirma Etapa 3
-        "3",                                             # Etapa 4: excluir 'jogos'
-        "",                                              # Manter sem aspas na exclusão
-        "",                                              # Confirma Etapa 4
-        "1",                                             # Etapa 5: Construtor Livre
-        "1",                                             # Linha 1: apenas o termo 1 sozinho
+        "etec_pesquisa",                                 # Etapa 2: nome da pesquisa
+        "s",                                             # Etapa 2: confirma nome
+        "pesquisador@unesp.br",                          # Etapa 3: e-mail
+        "s",                                             # Etapa 3: confirma e-mail
+        "1",                                             # Etapa 4.1: Assistente Guiado
+        "ETEC",                                          # Passo 1: nome do tema
+        "encomenda tecnologica (ETEC); inovacao",        # Passo 2: termos positivos
+        "1",                                             # Passo 3: ALTERNA aspas apenas no item 1
+        "",                                              # Passo 3: Enter confirma aspas e avança
+        "jogos",                                         # Passo 4: novo termo de ruído (exclusão NOT)
+        "1",                                             # Passo 5: Construtor Livre
+        "1",                                             # Linha 1: termo 1 sozinho
         "1, 2",                                          # Linha 2: 1 AND 2
-        "",                                              # Enter conclui as linhas
-        "",                                              # Confirma Etapa 5
-        "4",                                             # Etapa 6: 4ª opção (editar manualmente)
-        "encomenda tecnológica (ETEC)",                  # Novo texto manual
-        "2",                                             # Etapa 6: item 2 -> AMBAS ('inovação OR inovacao')
-        "",                                              # Sem ajustes manuais adicionais na lista PT
-        "1",                                             # Etapa 7: tradução PT + EN
-        "",                                              # Aprovar traduções
-        "1",                                             # Etapa 8: seguir para pré-visualização
-        "1",                                             # Aprovar pré-visualização e iniciar
+        "",                                              # Conclui linhas livres (Enter)
+        "4",                                             # Passo 6: opção 4 (editar manualmente)
+        "encomenda tecnológica (ETEC)",                  # Novo texto manual para item 1
+        "2",                                             # Passo 6: item 2 -> AMBAS ('inovação OR inovacao')
+        "1",                                             # Resumo: seguir para pré-visualização
+        "1",                                             # Pré-visualização: aprovar e iniciar
     ])
 
     with (
         patch("metasearch.interactive.verificar_conexao_internet", return_value=(True, "Conexão ativa")),
         patch("metasearch.query_builder.verificar_ortografia_termos", return_value={0: "encomenda tecnológica (ETEC)", 1: "inovação"}),
-        patch("metasearch.query_builder.traduzir_lista_termos", return_value=[
-            ("encomenda tecnológica (ETEC)", "technological order (ETEC)", "MyMemory"),
-            ("inovação", "innovation", "MyMemory"),
-            ("jogos", "games", "MyMemory"),
-        ]),
         patch("builtins.input", side_effect=lambda _: next(respostas)),
         patch("metasearch.interactive.abrir_pasta_saida"),
         patch("metasearch.interactive.executar_pipeline", return_value=pd.DataFrame([{"Titulo": "OK"}])) as mock_pipe,
@@ -151,8 +154,106 @@ def test_modo_interativo_construtor_livre_aspas_zeradas_e_edicao_manual_ortograf
     assert rc == 0
     assert mock_pipe.call_args.kwargs["apis_selecionadas"] == ["oasisbr", "bdtd"]
     queries_passadas = mock_pipe.call_args.kwargs["queries"]
-    assert len(queries_passadas) == 4
+    assert len(queries_passadas) == 2
     assert queries_passadas[0].query_canonica == '"encomenda tecnológica (ETEC)" NOT jogos'
     assert queries_passadas[1].query_canonica == '"encomenda tecnológica (ETEC)" AND (inovação OR inovacao) NOT jogos'
-    assert queries_passadas[2].query_canonica == '"technological order (ETEC)" NOT games'
-    assert queries_passadas[3].query_canonica == '"technological order (ETEC)" AND innovation NOT games'
+
+
+def test_modo_interativo_retorno_preserva_estado_e_sn_colorido(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    respostas = iter([
+        "s",                      # Iniciar
+        "1",                      # Etapa 1.1: grupo geral (9 bases)
+        "s",                      # Confirma geral -> Etapa 1.2
+        "2",                      # Etapa 1.2: filtro numérico
+        "1, 2",                   # Mantém só openalex, crossref -> volta para Etapa 1.2
+        "1",                      # Confirma fontes -> Etapa 2
+        "pesquisa_rev",           # Etapa 2: nome
+        "s",                      # Etapa 2: confirma nome -> Etapa 3
+        "v",                      # Etapa 3: volta para Etapa 2!
+        "",                       # Etapa 2: Enter mantém 'pesquisa_rev' -> Etapa 3
+        "v",                      # Etapa 3 -> Etapa 2
+        "v",                      # Etapa 2 -> Etapa 1.2 (deve manter openalex, crossref!)
+        "1",                      # Etapa 1.2: confirma fontes preservadas -> Etapa 2
+        "",                       # Etapa 2: mantém 'pesquisa_rev' -> Etapa 3
+        "pesquisador@unesp.br",   # Etapa 3: e-mail
+        "s",                      # Confirma e-mail -> Etapa 4.1
+        "2",                      # Modo Avançado (.txt)
+        "s",                      # Carrega .txt -> Pré-Visualização (4.2)
+        "1",                      # Aprova e roda
+    ])
+    prompts_vistos = []
+    with (
+        patch("metasearch.interactive.verificar_conexao_internet", return_value=(True, "Conexão ativa")),
+        patch("builtins.input", side_effect=lambda prompt="": (prompts_vistos.append(prompt), next(respostas))[1]),
+        patch("metasearch.interactive.abrir_arquivo_editor", return_value=True),
+        patch("metasearch.interactive.abrir_pasta_saida"),
+        patch("metasearch.interactive.executar_pipeline", return_value=pd.DataFrame([{"Titulo": "OK"}])) as mock_pipe,
+    ):
+        rc = executar_modo_interativo()
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert any("Sim (s)" in pr and "Não (n)" in pr and "\033[92m" in pr and "\033[91m" in pr for pr in prompts_vistos)
+    assert "[ETAPA 1.2a — FONTES ATIVAS E RESUMO]" in out
+    assert mock_pipe.call_args.kwargs["apis_selecionadas"] == ["openalex", "crossref"]
+
+
+def test_modo_interativo_erros_etapa1_1_e_1_2_exibem_quadro_vermelho(capsys):
+    respostas = iter([
+        "s",                 # Iniciar
+        "codigo_invalido",   # Etapa 1.1 inválida -> deve mostrar quadro vermelho ETAPA 1.1
+        "1",                 # Etapa 1.1 válida (geral)
+        "s",                 # Confirma seleção -> Etapa 1.2
+        "99",                # Etapa 1.2 opção inválida -> deve mostrar quadro vermelho ETAPA 1.2
+        "4",                 # Opção 4 -> retorna ao início (Sim/Não) sem encerrar à força
+        "n",                 # Agora o usuário escolhe sair na tela inicial
+    ])
+    with (
+        patch("metasearch.interactive.verificar_conexao_internet", return_value=(True, "Conexão ativa")),
+        patch("builtins.input", side_effect=lambda _: next(respostas)),
+    ):
+        rc = executar_modo_interativo()
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "[ERRO DE VALIDAÇÃO — ETAPA 1.1 (SELEÇÃO DE FONTES)]" in out
+    assert "[ERRO DE VALIDAÇÃO — ETAPA 1.2a (FONTES ATIVAS)]" in out
+    assert "Digite apenas 1 (confirmar todas), 2 (Etapa 1.2b filtro numérico)" in out
+
+
+def test_modo_interativo_etapa2_confirma_e_etapa3_valida_email_sem_arroba_e_em_branco(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ACADEMIC_EMAIL", raising=False)
+
+    respostas = iter([
+        "s",                 # Iniciar
+        "oasisbr",           # Etapa 1.1: base única
+        "s",                 # Confirma seleção
+        "1",                 # Etapa 1.2: confirma fontes -> Etapa 2
+        "nome_errado",       # Etapa 2: nome digitado
+        "n",                 # Etapa 2: NÃO confirma! Quer trocar
+        "pesquisa_certa",    # Etapa 2: novo nome
+        "s",                 # Etapa 2: confirma -> Etapa 3
+        "texto_sem_arroba",  # Etapa 3: texto sem '@' -> erro!
+        "n",                 # Etapa 3: não forçar texto inválido
+        "",                  # Etapa 3: deixa em branco (sem e-mail)
+        "s",                 # Etapa 3: confirma prosseguir em branco -> Etapa 4.1
+        "2",                 # Etapa 4.1: Modo Avançado (.txt)
+        "s",                 # Pré-Visualização (4.2)
+        "1",                 # Aprova e roda
+    ])
+    with (
+        patch("metasearch.interactive.verificar_conexao_internet", return_value=(True, "Conexão ativa")),
+        patch("builtins.input", side_effect=lambda _: next(respostas)),
+        patch("metasearch.interactive.abrir_arquivo_editor", return_value=True),
+        patch("metasearch.interactive.abrir_pasta_saida"),
+        patch("metasearch.interactive.executar_pipeline", return_value=pd.DataFrame([{"Titulo": "OK"}])) as mock_pipe,
+    ):
+        rc = executar_modo_interativo()
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "NÃO é um endereço de e-mail válido" in out
+    assert "Seguindo sem e-mail informado (em branco)" in out
+    assert mock_pipe.call_args.kwargs["settings"].academic_email == ""

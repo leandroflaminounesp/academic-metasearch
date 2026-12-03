@@ -1,6 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 import os
 import re
 import shutil
@@ -9,6 +9,7 @@ import sys
 
 from metasearch.config import Settings
 from metasearch.connectors import (
+    BASES_ATIVAS_PADRAO,
     SUBGRUPOS_CONECTORES,
     filtrar_itens_por_entrada,
     resolver_selecao_combinada,
@@ -30,7 +31,18 @@ from metasearch.query_adapter import (
     construir_mapa_queries_por_api,
     filtrar_apis_por_idioma,
 )
-from metasearch.query_builder import executar_construtor_guiado
+from metasearch.query_builder import (
+    LARGURA_QUADRO,
+    SN_COLORIDO,
+    desenhar_quadro,
+    desenhar_quadro_multi,
+    executar_construtor_guiado,
+    exibir_erro_etapa,
+    input_campo_setas,
+    input_sn,
+    transicao_etapa,
+    vis_len,
+)
 from metasearch.resilience import verificar_conexao_internet
 from metasearch.storage import limpar_resultados_pasta
 
@@ -43,7 +55,6 @@ def _eh_wsl() -> bool:
 
 
 def abrir_arquivo_editor(caminho: Path) -> bool:
-    """Abre o .txt em janela externa à frente da tela (sem embutir dentro do terminal)."""
     caminho_abs = caminho.resolve()
     try:
         if sys.platform == "win32":
@@ -95,42 +106,6 @@ def abrir_pasta_saida(pasta: Path) -> None:
         pass
 
 
-def desenhar_quadro(
-    titulo: str,
-    linhas_conteudo: List[str],
-    cor_borda: str = BarraProgressoVisual.CIANO,
-    largura: int = 78,
-) -> None:
-    """Desenha um card fechado com bordas arredondadas e cores ANSI no terminal."""
-    N = BarraProgressoVisual.NEGRITO
-    R = BarraProgressoVisual.RESET
-    C = cor_borda
-    largura_int = max(largura - 4, 20)
-
-    print(f"\n  {C}╭{'─' * (largura - 2)}╮{R}")
-    tit_clean = re.sub(r"\033\[[0-9;]*m", "", titulo)[:largura_int]
-    pad_tit = largura_int - len(tit_clean)
-    print(f"  {C}│{R} {N}{titulo}{R}{' ' * max(pad_tit, 0)} {C}│{R}")
-
-    if linhas_conteudo:
-        print(f"  {C}├{'─' * (largura - 2)}┤{R}")
-        for lin in linhas_conteudo:
-            lin_clean = re.sub(r"\033\[[0-9;]*m", "", lin)[:largura_int]
-            pad_lin = largura_int - len(lin_clean)
-            print(f"  {C}│{R} {lin}{' ' * max(pad_lin, 0)} {C}│{R}")
-
-    print(f"  {C}╰{'─' * (largura - 2)}╯{R}")
-
-
-def transicao_etapa(msg: str = "Avançando para a próxima etapa...") -> None:
-    """Imprime uma transição visual elegante com seta entre quadros."""
-    V = BarraProgressoVisual.VERDE
-    CINZA = BarraProgressoVisual.CINZA
-    R = BarraProgressoVisual.RESET
-    print(f"\n  {CINZA}│{R}")
-    print(f"  {V}▼ {msg}{R}")
-
-
 def _carregar_oai_padrao() -> List[OaiEndpoint]:
     oai_local = Path("data/oai_endpoints.example.txt")
     oai_repo = Path(__file__).resolve().parent.parent.parent / "data" / "oai_endpoints.example.txt"
@@ -146,42 +121,67 @@ def exibir_boas_vindas(online: bool, status_rede: str) -> None:
     N = BarraProgressoVisual.NEGRITO
     R = BarraProgressoVisual.RESET
     VERM = "\033[91m"
-    CINZA = BarraProgressoVisual.CINZA
 
     oai_lista = _carregar_oai_padrao()
     oai_nomes = ", ".join(ep.codigo for ep in oai_lista) if oai_lista else "nenhum configurado"
     badge_rede = f"{V}[ONLINE]{R}" if online else f"{VERM}[OFFLINE]{R}"
 
-    print(f"""
-  {A}╭{'─' * 98}╮{R}
-  {A}│{R}  {N}MOTOR FEDERADO DE BUSCA ACADÊMICA{R}  |  {badge_rede}{' ' * 49}{A}│{R}
-  {A}├{'─' * 98}┤{R}
-  {A}│{R}  Consulte diversas bases científicas gratuitas ao mesmo tempo e receba resultados organizados.    {A}│{R}
-  {A}│{R}  Zero chaves de API | 100% Fontes Abertas Gratuitas | Metabusca Federada e Resiliente             {A}│{R}
-  {A}╰{'─' * 98}╯{R}
+    titulo_esq = f"{N}MOTOR FEDERADO DE BUSCA ACADÊMICA{R}"
+    status_dir = f"Status: {badge_rede}"
+    pad_cab = max((LARGURA_QUADRO - 4) - vis_len(titulo_esq) - vis_len(status_dir), 1)
 
-  {N}TABELA DE GRUPOS E FONTES INTEGRADAS:{R}
+    secao_cabecalho = [
+        f"{titulo_esq}{' ' * pad_cab}{status_dir}",
+        "Consulte diversas bases científicas gratuitas ao mesmo tempo e receba resultados organizados.",
+        "Zero chaves de API  |  100% Fontes Abertas  |  Deduplicação Híbrida  |  Auditoria E01-E08",
+    ]
 
-  ┌──────┬──────────────────────┬─────────┬──────────────────────────────────────────┐
-  │ Cód. │ Grupo Temático       │ Fontes  │ Foco da Cobertura Bibliográfica          │
-  ├──────┼──────────────────────┼─────────┼──────────────────────────────────────────┤
-  │ {A}[1]{R}  │ geral                │ 9 bases │ Literatura mundial aberta multidisciplinar│
-  │      │   ├ 1a: Globais      │ (6)     │ OpenAlex, Crossref, DOAJ, OpenAIRE...    │
-  │      │   └ 1b: Brasil/LatAm │ (3)     │ BDTD, Oasisbr, LA Referencia             │
-  │ {A}[2]{R}  │ brasil               │ 2 subs  │ Teses, dissertações e produção nacional  │
-  │      │   ├ 2a: Portais      │ (3)     │ BDTD, Oasisbr, LA Referencia             │
-  │      │   └ 2b: OAI-PMH      │ (4)     │ UNESP, IPEA, UNICAMP, DIALNET            │
-  │ {A}[3]{R}  │ saude                │ 4 bases │ Medicina, saúde pública e biomédicas     │
-  │ {A}[4]{R}  │ educacao             │ 5 bases │ Educação, pedagogia e políticas (ERIC)   │
-  │ {A}[5]{R}  │ exatas (3 bases)     │ 3 bases │ Computação, engenharias, física (arXiv)  │
-  │ {A}[6]{R}  │ todos                │ 18 font │ 14 bases diretas + 4 repositórios OAI    │
-  └──────┴──────────────────────┴─────────┴──────────────────────────────────────────┘
+    secao_grupos = [
+        f"{N}GRUPOS DISPONÍVEIS E SUBGRUPOS{R}",
+        "",
+        f"{A}[1] geral{R} (9 bases) — Literatura mundial aberta e multidisciplinar:",
+        f"    {C}• 1a Globais (6)  :{R} {', '.join(SUBGRUPOS_CONECTORES['1a']['apis'])}",
+        f"    {C}• 1b LatAm/BR (3) :{R} {', '.join(SUBGRUPOS_CONECTORES['1b']['apis'])}",
+        "",
+        f"{A}[2] brasil{R} (2 subgrupos) — Teses, dissertações e produção nacional/latino-americana:",
+        f"    {C}• 2a Portais (3)  :{R} {', '.join(SUBGRUPOS_CONECTORES['2a']['apis'])}",
+        f"    {C}• 2b OAI-PMH (4)  :{R} {oai_nomes}",
+        "",
+        f"{A}[3] saude{R} (4 bases) — Medicina, saúde pública e ciências da vida:",
+        f"    {C}• 3a Saúde (2)    :{R} {', '.join(SUBGRUPOS_CONECTORES['3a']['apis'])}  |  {C}3b Apoio (2):{R} {', '.join(SUBGRUPOS_CONECTORES['3b']['apis'])}",
+        "",
+        f"{A}[4] educacao{R} (5 bases) — Educação, ensino, pedagogia e políticas públicas:",
+        f"    {C}• 4a Educação (1) :{R} {', '.join(SUBGRUPOS_CONECTORES['4a']['apis'])}  |  {C}4b Apoio (4):{R} {', '.join(SUBGRUPOS_CONECTORES['4b']['apis'])}",
+        "",
+        f"{A}[5] exatas (3 bases){R} — Computação, engenharias, física, preprints e dados:",
+        f"    {C}• 5a Preprints (2):{R} {', '.join(SUBGRUPOS_CONECTORES['5a']['apis'])}  |  {C}5b Apoio (1):{R} {', '.join(SUBGRUPOS_CONECTORES['5b']['apis'])}",
+        "",
+        f"{A}[6] todos{R} (18 fontes ativas) — Varredura completa (14 bases diretas + 4 OAI-PMH).",
+    ]
 
-  {C}Dica de Cobertura:{R}
-  - Revistas SciELO já são cobertas pelas bases globais (OpenAlex, Crossref, DOAJ).
-  - Teses e dissertações brasileiras são cobertas por BDTD, Oasisbr e repositórios OAI-PMH.
-  - Conectores legados (SciELO direto, BrCris, HAL) continuam disponíveis via CLI (--apis).
-""")
+    secao_glossario = [
+        f"{N}O QUE CADA BASE E REPOSITÓRIO COBRE (GUIA OBJETIVO){R}",
+        f"{C}• openalex      :{R} Base aberta global (artigos, livros, teses e citações em todas as áreas)",
+        f"{C}• crossref      :{R} Registro oficial de DOIs e artigos de revistas, livros e eventos",
+        f"{C}• doaj          :{R} Diretório global de revistas gratuitas avaliadas por especialistas",
+        f"{C}• openaire      :{R} Rede europeia de pesquisas financiadas, artigos e repositórios abertos",
+        f"{C}• zenodo        :{R} Repositório multidisciplinar aberto para artigos, relatórios e dados",
+        f"{C}• dataverse     :{R} Repositório de conjuntos de dados e materiais de pesquisa (Harvard)",
+        f"{C}• bdtd          :{R} Biblioteca nacional de teses e dissertações brasileiras (IBICT)",
+        f"{C}• oasisbr       :{R} Portal brasileiro de artigos, teses e dados científicos abertos",
+        f"{C}• la_referencia :{R} Rede da América Latina com artigos e teses (Português e Espanhol)",
+        f"{C}• pubmed / epmc :{R} Principais bases mundiais de Medicina, Saúde e Ciências da Vida",
+        f"{C}• eric          :{R} Principal base internacional sobre Educação, ensino e escolas",
+        f"{C}• arxiv         :{R} Repositório de artigos recentes (preprints) em Exatas e Computação",
+        f"{C}• datacite      :{R} Índice internacional de DOIs para dados e códigos de pesquisa",
+        f"{C}• OAI-PMH (4)   :{R} Colheita direta nos acervos da UNESP, IPEA, UNICAMP e DIALNET",
+    ]
+
+    desenhar_quadro_multi(
+        [secao_cabecalho, secao_grupos, secao_glossario],
+        cor_borda=A,
+        largura=LARGURA_QUADRO,
+    )
 
 
 def _exibir_fontes_unificadas(
@@ -190,11 +190,8 @@ def _exibir_fontes_unificadas(
     apis_ativas: List[str],
     oai_ativos: List[OaiEndpoint],
     mostrar_todas_marcadas: bool = False,
+    selecao_label: str = "",
 ) -> List[Tuple[str, str]]:
-    """
-    Exibe todas as fontes organizadas em colunas verticais naturais (lendo de cima para baixo),
-    com numeração limpa e sem poluição visual.
-    """
     A = BarraProgressoVisual.AMARELO
     V = BarraProgressoVisual.VERDE
     C = BarraProgressoVisual.CIANO
@@ -209,24 +206,28 @@ def _exibir_fontes_unificadas(
     oai_show = [ep.codigo for ep in oai_base] if mostrar_todas_marcadas else [ep.codigo for ep in oai_ativos]
 
     total_ativas = len(apis_ativas) + len(oai_ativos)
-    titulo_hdr = (
-        f"Fontes disponíveis na seleção ({len(apis_base) + len(oai_base)}):"
-        if mostrar_todas_marcadas
-        else f"Fontes ativas ({total_ativas} = {len(apis_ativas)} bases diretas + {len(oai_ativos)} repositórios OAI-PMH):"
-    )
-    print(f"\n  {N}{titulo_hdr}{R}")
+    sel_txt = selecao_label or "personalizado"
+    if mostrar_todas_marcadas:
+        sub_titulo = f"{N}[ETAPA 1.2b — FILTRO NUMÉRICO DAS FONTES]{R}  Seleção atual: {A}{sel_txt}{R} ({len(apis_base) + len(oai_base)} disponíveis)"
+    else:
+        sub_titulo = f"{N}[ETAPA 1.2a — FONTES ATIVAS E RESUMO]{R}  Você selecionou: {A}{sel_txt}{R}"
+
+    linha_contagem = f"Fontes ativas ({V}{total_ativas}{R} = {len(apis_ativas)} bases diretas + {len(oai_ativos)} repositórios OAI-PMH):"
+    secao_topo = [sub_titulo, linha_contagem]
+    linhas_corpo: List[str] = []
 
     num = 1
+    tem_ambos = bool(rest_show and oai_show)
     if rest_show:
-        print(f"  {C}[Bases de Busca Direta]{R}")
+        if tem_ambos:
+            linhas_corpo.append(f"{C}Bases de Busca Direta ({sel_txt}):{R}")
         rest_itens = []
         for nome in rest_show:
             ativo = nome in apis_ativas
             cor_num = V if ativo else CINZA
-            rest_itens.append((f"{cor_num}{num:>2}.{R} {nome:<16}", ("rest", nome)))
+            rest_itens.append((f"{cor_num}{num:>2}.{R} {nome:<18}", ("rest", nome)))
             num += 1
 
-        # Formata em 3 colunas verticais (leitura de cima para baixo)
         n_linhas = (len(rest_itens) + 2) // 3
         for r in range(n_linhas):
             cols_txt = []
@@ -234,17 +235,19 @@ def _exibir_fontes_unificadas(
                 idx = col * n_linhas + r
                 if idx < len(rest_itens):
                     cols_txt.append(rest_itens[idx][0])
-            print("    " + "   ".join(cols_txt))
+            linhas_corpo.append("  " + "   ".join(cols_txt))
         for _, par in rest_itens:
             mapa_seq.append(par)
 
     if oai_show:
-        print(f"  {A}[Repositórios Universitários OAI-PMH (colheita de catálogo)]{R}")
+        if linhas_corpo:
+            linhas_corpo.append("")
+        linhas_corpo.append(f"{A}Repositórios Universitários OAI-PMH (colheita de catálogo):{R}")
         oai_itens = []
         for cod in oai_show:
             ativo = cod in oai_codigos_ativos
             cor_num = A if ativo else CINZA
-            oai_itens.append((f"{cor_num}{num:>2}.{R} {cod:<20}", ("oai", cod)))
+            oai_itens.append((f"{cor_num}{num:>2}.{R} {cod:<22}", ("oai", cod)))
             num += 1
 
         n_linhas_oai = (len(oai_itens) + 1) // 2
@@ -254,16 +257,43 @@ def _exibir_fontes_unificadas(
                 idx = col * n_linhas_oai + r
                 if idx < len(oai_itens):
                     cols_txt.append(oai_itens[idx][0])
-            print("    " + "   ".join(cols_txt))
+            linhas_corpo.append("  " + "   ".join(cols_txt))
         for _, par in oai_itens:
             mapa_seq.append(par)
 
+    secoes = [secao_topo, linhas_corpo]
+    if mostrar_todas_marcadas and mapa_seq:
+        primeiro = mapa_seq[0][1]
+        linhas_ex = [
+            f"{N}Campo explicativo — Como você pode combinar seu filtro numérico:{R}",
+            f"  • Manter apenas 1 base        : digite {C}1{R} (mantém só '{primeiro}')",
+        ]
+        if len(mapa_seq) >= 3:
+            nomes_3 = ", ".join(cd for _, cd in mapa_seq[:3])
+            linhas_ex.append(f"  • Manter um conjunto          : digite {C}1, 2, 3{R} (mantém: {nomes_3})")
+        elif len(mapa_seq) == 2:
+            nomes_2 = ", ".join(cd for _, cd in mapa_seq[:2])
+            linhas_ex.append(f"  • Manter específicas          : digite {C}1, 2{R} (mantém: {nomes_2})")
+        if len(mapa_seq) >= 2:
+            linhas_ex.append(f"  • Remover 1 indesejada        : digite {A}-2{R} (tira '{mapa_seq[1][1]}' e mantém o resto)")
+        if len(mapa_seq) >= 4:
+            linhas_ex.append(f"  • Remover várias de uma vez   : digite {A}-2, -4{R} (tira '{mapa_seq[1][1]}' e '{mapa_seq[3][1]}')")
+            linhas_ex.append(f"  • Ou listar todas as mantidas : digite os números desejados deixando de fora o que não quer")
+        linhas_ex.append("  • Pressione [Enter] ou digite 'v' para voltar sem alterar a lista atual.")
+        secoes.append(linhas_ex)
+
+    desenhar_quadro_multi(
+        secoes,
+        cor_borda=C if mostrar_todas_marcadas else V,
+        largura=LARGURA_QUADRO,
+    )
     return mapa_seq
 
 
 def _selecionar_fontes_reversivel(
     oai_disponiveis: List[OaiEndpoint],
-) -> Tuple[List[str], List[OaiEndpoint], str]:
+    estado_anterior: Optional[Dict] = None,
+) -> Tuple[Optional[Tuple[List[str], List[OaiEndpoint], str, Dict]], bool]:
     A = BarraProgressoVisual.AMARELO
     V = BarraProgressoVisual.VERDE
     C = BarraProgressoVisual.CIANO
@@ -271,56 +301,126 @@ def _selecionar_fontes_reversivel(
     R = BarraProgressoVisual.RESET
     VERM = "\033[91m"
 
+    if estado_anterior:
+        apis_base_grupo = list(estado_anterior["apis_base"])
+        oai_base_grupo = list(estado_anterior["oai_base"])
+        apis_sel = list(estado_anterior["apis_sel"])
+        oai_sel = list(estado_anterior["oai_sel"])
+        etiquetas = list(estado_anterior["etiquetas"])
+        subetapa = "1.2a"
+    else:
+        apis_base_grupo = []
+        oai_base_grupo = []
+        apis_sel = []
+        oai_sel = []
+        etiquetas = []
+        subetapa = "1.1"
+
     while True:
-        desenhar_quadro(
-            "[ETAPA 1/4]  1. SELEÇÃO DE FONTES (GRUPOS, SUBGRUPOS OU BASES)",
-            [
-                "Dica: Se não souber qual escolher, digite 6 (todos) e filtre pelos números.",
-                "Exemplos: oasisbr | bdtd, oasisbr | 2a | 1 (geral) | 1, 3 (geral+saúde) | 6",
-            ],
-            cor_borda=BarraProgressoVisual.CIANO,
-        )
-        while True:
-            escolha_raw = input(
-                f"  Digite grupo(s), subgrupo(s) ou base(s) desejada(s) [Enter = {A}geral{R}]: "
-            ).strip() or "geral"
-            try:
-                apis_base_grupo, usar_oai, etiquetas = resolver_selecao_combinada(escolha_raw)
-            except ValueError as exc:
-                print(f"  {VERM}[AVISO] {exc}{R}")
-                continue
+        if subetapa == "1.1":
+            bases_p1 = ", ".join(BASES_ATIVAS_PADRAO[:8])
+            bases_p2 = ", ".join(BASES_ATIVAS_PADRAO[8:])
+            secao_tit = [
+                f"{N}[ETAPA 1.1 — SELEÇÃO DE GRUPOS, SUBGRUPOS OU BASES]{R}",
+                "Escolha um grupo completo, um subgrupo temático ou combine códigos separados por vírgula.",
+            ]
+            secao_catalogo = [
+                f"{N}OPÇÕES DISPONÍVEIS PARA SELEÇÃO:{R}",
+                f"  {A}» 1 «{R} geral    (9 bases)  -> {C}» 1a «{R} Globais (6)     | {C}» 1b «{R} LatAm/BR (3)",
+                f"  {A}» 2 «{R} brasil   (7 fontes) -> {C}» 2a «{R} Portais BR (3)  | {C}» 2b «{R} Repositórios OAI-PMH (4)",
+                f"  {A}» 3 «{R} saude    (4 bases)  -> {C}» 3a «{R} Saúde (2)       | {C}» 3b «{R} Apoio Multidisc. (2)",
+                f"  {A}» 4 «{R} educacao (5 bases)  -> {C}» 4a «{R} Educação (1)    | {C}» 4b «{R} Apoio Aberto (4)",
+                f"  {A}» 5 «{R} exatas   (3 bases)  -> {C}» 5a «{R} Preprints (2)   | {C}» 5b «{R} Apoio Multidisc. (1)",
+                f"  {A}» 6 «{R} todos    (18 fontes ativas — 14 bases diretas + 4 repositórios OAI-PMH)",
+                "",
+                f"  {V}Bases individuais (digite o nome exato):{R}",
+                f"    {bases_p1},",
+                f"    {bases_p2}",
+            ]
+            secao_exemplos = [
+                f"{N}Exemplos de combinação:{R}",
+                f"  • {A}» 1 «{R} (todo o grupo geral)    • {A}» 2a «{R} (só subgrupo 2a)    • {C}» oasisbr «{R} (só 1 base)",
+                f"  • {C}» bdtd, oasisbr «{R} (2 bases)  • {C}» saude, bdtd «{R} (combinação) • {A}» 6 «{R} (todas as 18)",
+                "",
+                f"{N}Atalhos:{R} pressione [Enter] vazio para '{A}geral{R}' | digite '{A}v{R}' para voltar ao início.",
+            ]
 
-            oai_base_grupo = list(oai_disponiveis) if usar_oai else []
-            total_fontes = len(apis_base_grupo) + len(oai_base_grupo)
-            resumo_str = f"{'+'.join(etiquetas)} ({total_fontes} fonte(s))"
-            conf_bloco = input(f"  Confirmar seleção '{resumo_str}'? [s/n]: ").strip().lower()
-            if conf_bloco not in ("n", "nao", "não", "no"):
-                break
-
-        apis_sel = list(apis_base_grupo)
-        oai_sel = list(oai_base_grupo)
-
-        while True:
-            _exibir_fontes_unificadas(
-                apis_base_grupo, oai_base_grupo, apis_sel, oai_sel, mostrar_todas_marcadas=False
-            )
-            print(f"\n  {N}O que deseja fazer:{R}")
-            print(f"    {V}[1]{R} Confirmar estas fontes e avançar")
-            print(f"    {C}[2]{R} Escolher pelos números quais fontes deseja manter (ex: 1, 2, 5, 18)")
-            print(f"    {A}[3]{R} Voltar para escolher outros grupos ou bases")
-            dec = input("  Escolha [Enter = 1]: ").strip() or "1"
-
-            if dec == "3":
-                break
-            if dec == "2":
-                mapa_full = _exibir_fontes_unificadas(
-                    apis_base_grupo, oai_base_grupo, apis_sel, oai_sel, mostrar_todas_marcadas=True
+            while True:
+                desenhar_quadro_multi(
+                    [secao_tit, secao_catalogo, secao_exemplos],
+                    cor_borda=C,
+                    largura=LARGURA_QUADRO,
                 )
-                chaves_full = [f"{tp}:{cd}" for tp, cd in mapa_full]
-                nums_raw = input(
-                    "  Digite os números desejados (ex: 1, 3, 18) [Enter = manter atuais]: "
-                ).strip()
-                if nums_raw:
+                escolha_raw = input_campo_setas("Sua seleção:").strip()
+                if escolha_raw.lower() in ("v", "voltar", "<"):
+                    return None, True
+                escolha_final = escolha_raw or "geral"
+                try:
+                    apis_base_grupo, usar_oai, etiquetas = resolver_selecao_combinada(escolha_final)
+                except ValueError as exc:
+                    exibir_erro_etapa(
+                        "ETAPA 1.1 (SELEÇÃO DE FONTES)",
+                        str(exc),
+                        "Digite códigos válidos listados acima: grupos (1 a 6), subgrupos (1a..5b) ou nomes das bases.",
+                    )
+                    transicao_etapa("Repetindo Etapa 1.1 (Seleção de Grupos/Bases)...", cor=A)
+                    continue
+
+                oai_base_grupo = list(oai_disponiveis) if usar_oai else []
+                total_fontes = len(apis_base_grupo) + len(oai_base_grupo)
+                resumo_str = f"{'+'.join(etiquetas)} ({total_fontes} fonte(s))"
+                conf_bloco = input_sn(f"Confirmar seleção '{A}{resumo_str}{R}'")
+                if conf_bloco not in ("n", "nao", "não", "no"):
+                    apis_sel = list(apis_base_grupo)
+                    oai_sel = list(oai_base_grupo)
+                    transicao_etapa(f"Seleção '{resumo_str}' confirmada! Avançando para Etapa 1.2a (Fontes Ativas)...", cor=V)
+                    subetapa = "1.2a"
+                    break
+                transicao_etapa("Seleção não confirmada. Repetindo Etapa 1.1...", cor=A)
+
+        elif subetapa == "1.2a":
+            rotulo_sel = "+".join(etiquetas)
+            _exibir_fontes_unificadas(
+                apis_base_grupo, oai_base_grupo, apis_sel, oai_sel,
+                mostrar_todas_marcadas=False, selecao_label=rotulo_sel,
+            )
+            print()
+            print(f"  {N}Ações principais (Etapa 1.2a):{R}")
+            print(f"    {V}[1]{R} Aceitar e confirmar estas {len(apis_sel) + len(oai_sel)} fonte(s) e avançar para Etapa 2")
+            print(f"    {C}[2]{R} Filtrar pelos números (Etapa 1.2b — manter só algumas ou remover indesejadas)")
+            print()
+            print(f"  {N}Navegação (Voltar):{R}")
+            print(f"    {A}[3]{R} Voltar para Etapa 1.1 (Seleção de Grupos/Bases)")
+            print(f"    {VERM}[4]{R} Voltar ao início do assistente")
+            dec = input(f"  Escolha [Enter = {V}1{R}]: ").strip().lower() or "1"
+
+            if dec == "4":
+                return None, True
+            if dec in ("3", "v", "voltar"):
+                transicao_etapa("Retornando para Etapa 1.1 (Seleção de Grupos/Bases)...", cor=A)
+                subetapa = "1.1"
+                continue
+            if dec == "2":
+                while True:
+                    transicao_etapa("Avançando para Etapa 1.2b (Filtro Numérico das Fontes)...", cor=C)
+                    mapa_full = _exibir_fontes_unificadas(
+                        apis_base_grupo, oai_base_grupo, apis_sel, oai_sel,
+                        mostrar_todas_marcadas=True, selecao_label=rotulo_sel,
+                    )
+                    chaves_full = [f"{tp}:{cd}" for tp, cd in mapa_full]
+                    print()
+                    print(f"  {N}Ações principais (Etapa 1.2b — Filtro Numérico):{R}")
+                    print(f"    • Digite os números desejados entre as setas abaixo (ex: {C}1, 2, 3{R} ou {A}-2, -4{R})")
+                    print("    • Ou pressione [Enter] sem digitar para manter a lista atual como está")
+                    print()
+                    print(f"  {N}Navegação (Voltar):{R}")
+                    print(f"    • Digite {A}v{R} para voltar para Etapa 1.2a (Fontes Ativas e Resumo)")
+                    print()
+
+                    nums_raw = input_campo_setas("Seu filtro numérico (Etapa 1.2b):").strip()
+                    if nums_raw.lower() in ("v", "voltar", "<") or not nums_raw:
+                        transicao_etapa("Retornando para Etapa 1.2a (Fontes Ativas e Resumo)...", cor=A)
+                        break
                     try:
                         escolhidos = filtrar_itens_por_entrada(chaves_full, nums_raw)
                         novas_apis = [e.split(":", 1)[1] for e in escolhidos if e.startswith("rest:")]
@@ -328,12 +428,31 @@ def _selecionar_fontes_reversivel(
                         novos_oai = [ep for ep in oai_base_grupo if ep.codigo in cods_oai]
                         apis_sel = novas_apis
                         oai_sel = novos_oai
+                        transicao_etapa("Filtro aplicado! Retornando para Etapa 1.2a (Fontes Ativas atualizadas):", cor=V)
+                        break
                     except ValueError as exc:
-                        print(f"  {VERM}[AVISO] {exc}{R}")
+                        exibir_erro_etapa(
+                            "ETAPA 1.2b (FILTRO NUMÉRICO)",
+                            str(exc),
+                            f"Use números válidos de 1 a {len(chaves_full)} (ex: 1, 2, 3) ou negativos (ex: -2, -4).",
+                        )
                 continue
             if dec == "1":
-                return apis_sel, oai_sel, "+".join(etiquetas)
-            print(f"  {VERM}[AVISO] Opção inválida.{R}")
+                novo_estado = {
+                    "apis_base": list(apis_base_grupo),
+                    "oai_base": list(oai_base_grupo),
+                    "apis_sel": list(apis_sel),
+                    "oai_sel": list(oai_sel),
+                    "etiquetas": list(etiquetas),
+                }
+                return (apis_sel, oai_sel, rotulo_sel, novo_estado), False
+
+            exibir_erro_etapa(
+                "ETAPA 1.2a (FONTES ATIVAS)",
+                f"Opção '{dec}' não existe neste menu.",
+                "Digite apenas 1 (confirmar todas), 2 (Etapa 1.2b filtro numérico), 3 (voltar p/ Etapa 1.1) ou 4 (início).",
+            )
+            transicao_etapa("Repetindo Etapa 1.2a (Fontes Ativas) para nova escolha...", cor=A)
 
 
 def _salvar_queries_no_txt(caminho_txt: Path, queries_com_idioma: List[Tuple[QueryItem, str]]) -> None:
@@ -347,7 +466,8 @@ def _salvar_queries_no_txt(caminho_txt: Path, queries_com_idioma: List[Tuple[Que
     ]
     for qi, _ in queries_com_idioma:
         linhas.append(f"{qi.eixo} | {qi.query_canonica}")
-    caminho_txt.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    conteudo_saida = "\n".join(linhas) + "\n"
+    caminho_txt.write_text(conteudo_saida, encoding="utf-8")
 
 
 def _previsualizar_e_personalizar_por_indexer(
@@ -376,17 +496,17 @@ def _previsualizar_e_personalizar_por_indexer(
 
     while True:
         desenhar_quadro(
-            f"PRÉ-VISUALIZAÇÃO: ADAPTAÇÃO POR INDEXADOR ({len(estado)} consulta(s))",
+            f"[ETAPA 4.2 — PRÉ-VISUALIZAÇÃO COMPLETA POR INDEXADOR ({len(estado)} consulta(s))]",
             [
-                "Cada indexador recebe a query formatada para seus limites e sintaxe.",
-                "O filtro NOT completo e pontuação BM25 são aplicados localmente com rigor.",
+                "Exibindo 100% das consultas e o formato exato enviado a cada indexador.",
+                "O filtro NOT completo e a pontuação BM25 são sempre aplicados localmente.",
             ],
-            cor_borda=BarraProgressoVisual.AMARELO,
+            cor_borda=A,
         )
 
-        limite_exib = len(estado) if len(estado) <= 12 else 6
-        for idx_q, (qi, idioma, apis_alvo, mapa) in enumerate(estado[:limite_exib], start=1):
-            print(f"\n  {N}[{idx_q}] ({idioma.upper()}) {qi.eixo}{R}: {qi.query_canonica}")
+        for idx_q, (qi, idioma, apis_alvo, mapa) in enumerate(estado, start=1):
+            print()
+            print(f"  {N}[{idx_q}] {qi.eixo}{R}: {qi.query_canonica}")
             if not apis_alvo:
                 print(f"      {C}(Somente OAI-PMH / filtragem local com os termos acima){R}")
                 continue
@@ -397,53 +517,44 @@ def _previsualizar_e_personalizar_por_indexer(
                 if st != "OK":
                     print(f"                                   {CINZA}Motivo:{R} {nota}")
 
-        if len(estado) > limite_exib:
-            print(
-                f"\n  {CINZA}... (+ {len(estado) - limite_exib} consultas adicionais com a mesma adaptação por indexador) ...{R}"
-            )
-
-        print(f"\n  {N}O QUE DESEJA FAZER?{R}")
+        print()
+        print(f"  {N}Ações principais (Etapa 4.2):{R}")
         print(f"    {V}[1]{R} Aprovar pré-visualização e INICIAR BUSCA agora")
-        print(f"    {C}[2]{R} Editar ou EXCLUIR uma busca da lista")
+        print(f"    {C}[2]{R} Editar ou EXCLUIR uma busca específica da lista")
         print(f"    {C}[3]{R} Ajustar expressão apenas para um indexador específico")
-        print(f"    {A}[4]{R} Voltar para refazer as buscas do início")
-        escolha = input("  Escolha [Enter = 1]: ").strip().lower() or "1"
+        print()
+        print(f"  {N}Navegação (Voltar):{R}")
+        print(f"    {A}[4]{R} Voltar para Etapa 4.1 (Definição das Buscas)")
+        print(f"    {A}[5]{R} Voltar para Etapa 1.2a (Alterar Fontes Selecionadas mantendo buscas)")
+        escolha = input(f"  Escolha [Enter = {V}1{R}]: ").strip().lower() or "1"
 
+        if escolha == "5":
+            return "voltar_fontes", [], lista_q
         if escolha in ("4", "v", "voltar"):
             return "voltar", [], lista_q
 
         if escolha == "2":
-            print(f"\n  {N}GERENCIAR BUSCAS GERADAS ({len(estado)}):{R}")
-            for idx_q, (qi, idioma, _, _) in enumerate(estado[:25], start=1):
-                print(f"    {idx_q:>2}. [{idioma.upper()}] {qi.eixo} | {qi.query_canonica}")
-            if len(estado) > 25:
-                print(f"    {CINZA}... (exibindo 25 de {len(estado)}) ...{R}")
-            print(f"  {C}Dica:{R} digite o número (ex: 2), ou 'pt' para excluir todas PT, ou 'en' para excluir todas EN.")
-            alvo_raw = input("  Qual busca editar/excluir [Enter = voltar]: ").strip().lower()
+            transicao_etapa("Gerenciamento de buscas aberto...", cor=C)
+            print()
+            print(f"  {N}GERENCIAR BUSCAS GERADAS ({len(estado)}):{R}")
+            for idx_q, (qi, _, _, _) in enumerate(estado, start=1):
+                print(f"    {idx_q:>2}. {qi.eixo} | {qi.query_canonica}")
+            alvo_raw = input("  Qual número editar/excluir [Enter = voltar]: ").strip().lower()
             if not alvo_raw or alvo_raw in ("v", "voltar"):
                 continue
-            if alvo_raw in ("pt", "en"):
-                restantes = [(q, idm) for (q, idm) in lista_q if idm != alvo_raw]
-                if not restantes:
-                    print(f"  {VERM}[AVISO] Não é possível excluir todas as buscas da lista.{R}")
-                    continue
-                lista_q = restantes
-                estado = _reconstruir_estado()
-                print(f"  {V}[OK] Buscas '{alvo_raw.upper()}' removidas!{R}")
-                continue
             if not alvo_raw.isdigit() or not (1 <= int(alvo_raw) <= len(lista_q)):
-                print(f"  {VERM}[AVISO] Número inválido.{R}")
+                exibir_erro_etapa("ETAPA 4.2 (GERENCIAR BUSCAS)", f"Número '{alvo_raw}' inválido.", f"Digite um número de 1 a {len(lista_q)}.")
                 continue
             pos = int(alvo_raw) - 1
             qi_sel, idm_sel = lista_q[pos]
             acao_q = input(f"  Busca {alvo_raw} ('{qi_sel.eixo}'): [E]ditar expressão ou e[X]cluir? [e/x/v]: ").strip().lower()
             if acao_q == "x":
                 if len(lista_q) <= 1:
-                    print(f"  {VERM}[AVISO] É preciso manter pelo menos 1 busca na lista.{R}")
+                    exibir_erro_etapa("ETAPA 4.2 (GERENCIAR BUSCAS)", "Não é possível excluir a única busca da lista.", "Edite a expressão com 'e' em vez de excluir.")
                     continue
                 lista_q.pop(pos)
                 estado = _reconstruir_estado()
-                print(f"  {V}[OK] Busca '{qi_sel.eixo}' removida!{R}")
+                transicao_etapa(f"Busca '{qi_sel.eixo}' removida! Atualizando Pré-Visualização...", cor=V)
             elif acao_q == "e":
                 nova_expr = input(f"  Nova expressão booleana (atual: {qi_sel.query_canonica}): ").strip()
                 if nova_expr:
@@ -455,31 +566,31 @@ def _previsualizar_e_personalizar_por_indexer(
                     )
                     lista_q[pos] = (novo_qi, idm_sel)
                     estado = _reconstruir_estado()
-                    print(f"  {V}[OK] Busca '{qi_sel.eixo}' atualizada!{R}")
+                    transicao_etapa(f"Busca '{qi_sel.eixo}' atualizada! Atualizando Pré-Visualização...", cor=V)
             continue
 
         if escolha == "3":
             if not any(apis for _, _, apis, _ in estado):
-                print(f"  {VERM}[AVISO] Não há bases REST selecionadas para ajustar.{R}")
+                exibir_erro_etapa("ETAPA 4.2 (AJUSTE POR INDEXADOR)", "Não há bases REST selecionadas nesta busca.", "Somente repositórios OAI-PMH estão ativos.")
                 continue
+            transicao_etapa("Ajuste fino por indexador...", cor=C)
             q_idx = 0
             if len(estado) > 1:
                 num_q = input(f"  Ajustar qual busca (1 a {len(estado)})? [Enter = 1]: ").strip() or "1"
                 if not num_q.isdigit() or not (1 <= int(num_q) <= len(estado)):
-                    print(f"  {VERM}[AVISO] Número inválido.{R}")
+                    exibir_erro_etapa("ETAPA 4.2 (AJUSTE POR INDEXADOR)", f"Número '{num_q}' inválido.", f"Digite um número entre 1 e {len(estado)}.")
                     continue
                 q_idx = int(num_q) - 1
-            qi_alvo, _, apis_alvo, mapa_alvo = estado[q_idx]
-            api_escolhida = input(
-                f"  Qual indexador ajustar ({', '.join(apis_alvo)})? "
-            ).strip().lower()
+            _, _, apis_alvo, mapa_alvo = estado[q_idx]
+            api_escolhida = input(f"  Qual indexador ajustar ({', '.join(apis_alvo)})? ").strip().lower()
             if api_escolhida not in mapa_alvo:
-                print(f"  {VERM}[AVISO] Indexador '{api_escolhida}' não está nesta busca.{R}")
+                exibir_erro_etapa("ETAPA 4.2 (AJUSTE POR INDEXADOR)", f"Indexador '{api_escolhida}' não está nesta busca.", f"Escolha entre: {', '.join(apis_alvo)}.")
                 continue
             print(f"  Atual para {api_escolhida}: {mapa_alvo[api_escolhida][0]}")
             nova_str = input("  Digite a nova expressão para este indexador [Enter = cancelar]: ").strip()
             if nova_str:
                 mapa_alvo[api_escolhida] = (nova_str, "ADAPTADA", "Personalizada manualmente pelo pesquisador.")
+                transicao_etapa(f"Expressão personalizada para '{api_escolhida}'! Atualizando...", cor=V)
             continue
 
         if escolha == "1":
@@ -495,7 +606,8 @@ def _previsualizar_e_personalizar_por_indexer(
                 )
             return "rodar", itens_finais, lista_q
 
-        print(f"  {VERM}[AVISO] Digite 1, 2, 3 ou 4.{R}")
+        exibir_erro_etapa("ETAPA 4.2 (PRÉ-VISUALIZAÇÃO)", f"Opção '{escolha}' não reconhecida.", "Digite 1, 2, 3, 4 ou 5.")
+        transicao_etapa("Repetindo Etapa 4.2 (Pré-Visualização)...", cor=A)
 
 
 def executar_modo_interativo() -> int:
@@ -518,131 +630,305 @@ def executar_modo_interativo() -> int:
             continue
         if acao_net in ("s", "sim", "yes"):
             break
-        print(f"\n  {C}Tudo bem! Conecte-se à internet e execute novamente: python main.py{R}\n")
+        print()
+        print(f"  {C}Tudo bem! Conecte-se à internet e execute novamente: python main.py{R}")
+        print()
         return 0
 
-    while True:
-        resp = input(f"  {N}Deseja iniciar uma nova pesquisa? [s/n]: {R}").strip().lower()
-        if resp in ("n", "nao", "não", "no"):
-            print(f"\n  {C}Tudo bem! Quando quiser pesquisar, execute: python main.py{R}\n")
-            return 0
-        if resp in ("s", "sim", "yes"):
-            break
-        print(f"  {VERM}[AVISO] Resposta inválida. Digite apenas 's' para sim ou 'n' para não.{R}")
-
-    # 1. Seleção Combinatória e Unificada de Fontes
     oai_disponiveis = _carregar_oai_padrao()
-    apis_sel, oai_endpoints, bloco_label = _selecionar_fontes_reversivel(oai_disponiveis)
-    transicao_etapa("Fontes confirmadas! Definindo identificação da pesquisa...")
-
-    # 2. Identificação da Pesquisa (Pasta exclusiva)
-    desenhar_quadro(
-        "[ETAPA 2/4]  2. IDENTIFICAÇÃO DA PESQUISA",
-        [
-            "Cada pesquisa recebe uma pasta exclusiva e isolada em pesquisas/<nome>/",
-            "O arquivo raiz DESCRITORES_MODELO.txt permanece 100% protegido.",
-        ],
-        cor_borda=BarraProgressoVisual.AMARELO,
-    )
-    base_pesquisas = Path("pesquisas")
-    recriar_txt = False
-    while True:
-        nome_digitado = input(
-            f"  Dê um nome para esta pesquisa (ex: {A}pesquisa_01; tema_aula_1; estudo_2026{R}): "
-        ).strip()
-        try:
-            nome_pesquisa = normalizar_nome_pesquisa(nome_digitado)
-        except ValueError as exc:
-            print(f"  {VERM}[AVISO] {exc}{R}")
-            continue
-
-        pasta_pesquisa = base_pesquisas / nome_pesquisa
-        caminho_txt_prev = pasta_pesquisa / f"{nome_pesquisa}.txt"
-        if pasta_pesquisa.exists():
-            print(f"\n  {A}Já existe uma pesquisa salva com o nome '{nome_pesquisa}'.{R}")
-            print(f"    {V}[1]{R} Iniciar busca nova nessa pasta")
-            print(f"    {C}[2]{R} Escolher outro nome")
-            acao = input("  Escolha [Enter = 1]: ").strip() or "1"
-            if acao == "2":
-                continue
-            limpar_resultados_pasta(pasta_pesquisa)
-            if caminho_txt_prev.exists():
-                manter = input(
-                    f"  Aproveitar o arquivo '{caminho_txt_prev.name}' existente [s] ou abrir um modelo limpo [n]? [s/n]: "
-                ).strip().lower()
-                recriar_txt = manter in ("n", "nao", "não", "no")
-        break
-
-    pasta_pesquisa, caminho_txt = criar_workspace_pesquisa(
-        nome_pesquisa, base_dir=base_pesquisas, recriar_txt=recriar_txt
-    )
-    transicao_etapa("Pesquisa configurada! Registrando identificação cortês...")
-
-    # 3. E-mail Acadêmico
-    desenhar_quadro(
-        "[ETAPA 3/4]  3. IDENTIFICAÇÃO ACADÊMICA (POLITE POOL)",
-        [
-            "E-mail institucional opcional para ganho de prioridade nas APIs abertas.",
-            "Não exige cadastro nem senha (Crossref/OpenAlex Polite Pool).",
-        ],
-        cor_borda=BarraProgressoVisual.CIANO,
-    )
-    email_padrao = os.getenv("ACADEMIC_EMAIL", "pesquisador@instituicao.br")
-    while True:
-        digitado = input(f"  Informe seu e-mail institucional [Enter = {A}{email_padrao}{R}]: ").strip()
-        email_candidato = digitado or email_padrao
-        conf_email = input(f"  Confirmar e-mail '{email_candidato}'? [s/n]: ").strip().lower()
-        if conf_email not in ("n", "nao", "não", "no"):
-            academic_email = email_candidato
-            os.environ["ACADEMIC_EMAIL"] = academic_email
-            print(f"  {V}[OK]{R} E-mail registrado: {A}{academic_email}{R}")
-            break
-
-    # 4. Definição das Buscas + Pré-Visualização com Edição/Exclusão
+    estado_etapa1: Optional[Dict] = None
+    apis_sel: List[str] = []
+    oai_endpoints: List[OaiEndpoint] = []
+    bloco_label = "geral"
+    nome_pesquisa = ""
+    pasta_pesquisa = Path("pesquisas")
+    caminho_txt = Path("DESCRITORES_MODELO.txt")
+    academic_email = os.getenv("ACADEMIC_EMAIL", "").strip()
+    queries_salvas_etapa4: Optional[List[Tuple[QueryItem, str]]] = None
     queries_finais: List[QueryItem] = []
-    transicao_etapa("Identificação validada! Definindo estratégia de busca...")
 
-    while True:
-        desenhar_quadro(
-            "[ETAPA 4/4]  4. DEFINIÇÃO DAS BUSCAS / DESCRITORES",
-            [
-                f"[1] Assistente Guiado no Terminal (monta expressões booleanas passo a passo)",
-                f"[2] Modo Avançado: editar o arquivo '{caminho_txt.name}' manualmente",
-            ],
-            cor_borda=BarraProgressoVisual.VERDE,
-        )
-        modo = input("  Escolha [Enter = 1]: ").strip() or "1"
+    etapa_macro = 0
+    while etapa_macro <= 4:
+        # ETAPA 0 — Início do Assistente
+        if etapa_macro == 0:
+            while True:
+                resp = input_sn(f"{N}Deseja iniciar uma nova pesquisa?{R}")
+                if resp in ("n", "nao", "não", "no"):
+                    print()
+                    print(f"  {C}Tudo bem! Quando quiser pesquisar, execute: python main.py{R}")
+                    print()
+                    return 0
+                if resp in ("s", "sim", "yes"):
+                    transicao_etapa("Nova pesquisa iniciada! Seguindo para a Etapa 1.1 (Seleção de Fontes)...", cor=V)
+                    etapa_macro = 1
+                    break
+                exibir_erro_etapa(
+                    "INÍCIO DO ASSISTENTE",
+                    "Resposta inválida. Digite apenas 's' para sim ou 'n' para não.",
+                    "Digite 's' para iniciar ou 'n' para sair.",
+                )
 
-        if modo == "1":
-            queries_com_idioma = executar_construtor_guiado(apis_sel)
-            _salvar_queries_no_txt(caminho_txt, queries_com_idioma)
-        elif modo == "2":
-            print(f"\n  {C}[ABRINDO MODO AVANÇADO]{R} Abrindo '{caminho_txt.name}' em uma janela à frente...")
-            abriu = abrir_arquivo_editor(caminho_txt)
-            if not abriu:
-                print(f"  {A}[AVISO]{R} Abra manualmente para editar: {caminho_txt.resolve()}")
-            print(f"  Salve o arquivo ({V}Ctrl + S{R}) após editar seus descritores no final.")
-            conf_txt = input(f"  {N}Arquivo salvo! Carregar para pré-visualização? [s/n]: {R}").strip().lower()
-            if conf_txt in ("n", "nao", "não", "no"):
-                print(f"\n  {A}Busca cancelada.{R}\n")
-                return 0
-            try:
-                lidas = carregar_keywords_txt(caminho_txt)
-                queries_com_idioma = [(q, "multi") for q in lidas]
-            except (FileNotFoundError, ValueError) as exc:
-                print(f"  {VERM}[ERRO NO ARQUIVO]{R} {exc}")
+        # ETAPA 1 — Seleção de Fontes (1.1, 1.2a e 1.2b)
+        elif etapa_macro == 1:
+            res_1, voltar_inicio = _selecionar_fontes_reversivel(oai_disponiveis, estado_anterior=estado_etapa1)
+            if voltar_inicio or res_1 is None:
+                transicao_etapa("Retornando para o início do assistente...", cor=A)
+                etapa_macro = 0
                 continue
-        else:
-            print(f"  {VERM}[AVISO] Digite 1 ou 2.{R}")
-            continue
+            apis_sel, oai_endpoints, bloco_label, estado_etapa1 = res_1
+            transicao_etapa("Etapa 1 concluída! Avançando para a Etapa 2 (Identificação da Pesquisa)...", cor=V)
+            etapa_macro = 2
 
-        acao_prev, itens_prontos, lista_atualizada = _previsualizar_e_personalizar_por_indexer(queries_com_idioma, apis_sel)
-        if modo == "1":
-            _salvar_queries_no_txt(caminho_txt, lista_atualizada)
-        if acao_prev == "voltar":
-            continue
-        queries_finais = itens_prontos
-        break
+        # ETAPA 2 — Identificação da Pesquisa
+        elif etapa_macro == 2:
+            pasta_preview = nome_pesquisa or "<nome_da_pesquisa>"
+            linhas_corpo_2 = [
+                f"{C}• Para que serve:{R}",
+                "  Cria uma pasta exclusiva para organizar suas planilhas Excel (.xlsx), CSV, descritores",
+                "  e relatório de auditoria, totalmente isolados de outras pesquisas.",
+                "",
+                f"{V}• Como preencher:{R}",
+                f"  Digite um nome curto sem espaços especiais (ex: {A}pesquisa_01{R}, {A}estudo_defesa_2026{R}).",
+                "",
+                f"{A}• Destino onde será criada a pasta da pesquisa:{R}",
+                f"  {CINZA}.../academic-metasearch/pesquisas/{A}{pasta_preview}{R}{CINZA}/{R}",
+            ]
+            desenhar_quadro_multi(
+                [
+                    [f"{N}[ETAPA 2 — IDENTIFICAÇÃO DA PESQUISA]{R}"],
+                    linhas_corpo_2,
+                ],
+                cor_borda=A,
+                largura=LARGURA_QUADRO,
+            )
+            print()
+            print(f"  {N}Navegação (Voltar):{R}")
+            print(f"    • Digite {A}v{R} para voltar para Etapa 1.2a (Fontes Ativas e Resumo)")
+            print()
+
+            base_pesquisas = Path("pesquisas")
+            recriar_txt = False
+            voltou_2 = False
+            while True:
+                rotulo_p2 = f"Nome da pesquisa [Enter = manter '{nome_pesquisa}']:" if nome_pesquisa else "Nome da pesquisa:"
+                nome_digitado = input_campo_setas(rotulo_p2).strip()
+                if nome_digitado.lower() in ("v", "voltar", "<"):
+                    voltou_2 = True
+                    break
+                if not nome_digitado and nome_pesquisa:
+                    break
+                try:
+                    candidato_nome = normalizar_nome_pesquisa(nome_digitado)
+                except ValueError as exc:
+                    exibir_erro_etapa(
+                        "ETAPA 2 (IDENTIFICAÇÃO DA PESQUISA)",
+                        str(exc),
+                        "Informe um nome específico (ex: pesquisa_01) que não seja reservado.",
+                    )
+                    continue
+
+                conf_nome = input_sn(f"Confirmar nome da pesquisa '{A}{candidato_nome}{R}'")
+                if conf_nome in ("n", "nao", "não", "no"):
+                    transicao_etapa("Ok, digite outro nome para a pesquisa:", cor=A)
+                    continue
+
+                nome_pesquisa = candidato_nome
+                pasta_pesquisa = base_pesquisas / nome_pesquisa
+                caminho_txt_prev = pasta_pesquisa / f"{nome_pesquisa}.txt"
+                if pasta_pesquisa.exists():
+                    print()
+                    print(f"  {A}Já existe uma pesquisa salva com o nome '{nome_pesquisa}'.{R}")
+                    print(f"    {V}[1]{R} Iniciar busca nova nessa pasta (limpa resultados anteriores)")
+                    print(f"    {C}[2]{R} Escolher outro nome")
+                    acao = input(f"  Escolha [Enter = {V}1{R}]: ").strip() or "1"
+                    if acao == "2":
+                        continue
+                    limpar_resultados_pasta(pasta_pesquisa)
+                    if caminho_txt_prev.exists():
+                        manter = input_sn(f"Aproveitar '{caminho_txt_prev.name}' existente?")
+                        recriar_txt = manter in ("n", "nao", "não", "no")
+                break
+
+            if voltou_2:
+                transicao_etapa("Retornando para Etapa 1.2a (Fontes Ativas — estado preservado)...", cor=A)
+                etapa_macro = 1
+                continue
+
+            pasta_pesquisa, caminho_txt = criar_workspace_pesquisa(
+                nome_pesquisa, base_dir=base_pesquisas, recriar_txt=recriar_txt
+            )
+            transicao_etapa("Etapa 2 concluída! Avançando para a Etapa 3 (Identificação Acadêmica)...", cor=V)
+            etapa_macro = 3
+
+        # ETAPA 3 — E-mail Acadêmico
+        elif etapa_macro == 3:
+            linhas_corpo_3 = [
+                f"{C}• Para que serve:{R}",
+                "  APIs abertas (Crossref, OpenAlex) concedem fila prioritária ('Polite Pool') e maior",
+                "  estabilidade nas requisições quando um e-mail institucional válido é informado (sem senha nem spam).",
+                "",
+                f"{V}• Como preencher:{R}",
+                f"  Digite um e-mail com '@' (ex: {A}nome@unesp.br{R}),",
+                "  ou pressione [Enter] sem digitar nada para seguir EM BRANCO (sem identificação cortês).",
+            ]
+            desenhar_quadro_multi(
+                [
+                    [f"{N}[ETAPA 3 — IDENTIFICAÇÃO ACADÊMICA (OPCIONAL)]{R}"],
+                    linhas_corpo_3,
+                ],
+                cor_borda=C,
+                largura=LARGURA_QUADRO,
+            )
+            print()
+            print(f"  {N}Navegação (Voltar):{R}")
+            print(f"    • Digite {A}v{R} para voltar para Etapa 2 (Identificação da Pesquisa)")
+            print()
+
+            voltou_3 = False
+            while True:
+                rotulo_p3 = f"Seu e-mail institucional [Enter = manter '{academic_email}']:" if academic_email else "Seu e-mail institucional [Enter = deixar em branco]:"
+                digitado = input_campo_setas(rotulo_p3).strip()
+                if digitado.lower() in ("v", "voltar", "<"):
+                    voltou_3 = True
+                    break
+
+                if not digitado:
+                    if academic_email:
+                        conf_manter = input_sn(f"Manter e-mail '{A}{academic_email}{R}'?")
+                        if conf_manter in ("n", "nao", "não", "no"):
+                            academic_email = ""
+                            continue
+                        break
+                    conf_branco = input_sn("Nenhum e-mail digitado (seguirá EM BRANCO, sem identificação prioritária). Confirmar?")
+                    if conf_branco not in ("n", "nao", "não", "no"):
+                        academic_email = ""
+                        os.environ.pop("ACADEMIC_EMAIL", None)
+                        print(f"  {V}[OK]{R} Seguindo sem e-mail informado (em branco).")
+                        break
+                    continue
+
+                if "@" not in digitado or "." not in digitado.split("@", 1)[-1]:
+                    exibir_erro_etapa(
+                        "ETAPA 3 (VALIDAÇÃO DE E-MAIL)",
+                        f"'{digitado}' NÃO é um endereço de e-mail válido (falta '@' ou domínio).",
+                        "Informar um texto que não é e-mail pode gerar falhas nas APIs. Digite 'n' para corrigir.",
+                    )
+                    conf_invalido = input_sn(f"Isto não é um e-mail válido. Confirmar '{VERM}{digitado}{R}' mesmo assim?")
+                    if conf_invalido in ("s", "sim", "yes"):
+                        academic_email = digitado
+                        os.environ["ACADEMIC_EMAIL"] = academic_email
+                        break
+                    continue
+
+                conf_email = input_sn(f"Confirmar e-mail '{A}{digitado}{R}'")
+                if conf_email not in ("n", "nao", "não", "no"):
+                    academic_email = digitado
+                    os.environ["ACADEMIC_EMAIL"] = academic_email
+                    print(f"  {V}[OK]{R} E-mail registrado: {A}{academic_email}{R}")
+                    break
+
+            if voltou_3:
+                transicao_etapa("Retornando para Etapa 2 (Identificação da Pesquisa)...", cor=A)
+                etapa_macro = 2
+                continue
+
+            transicao_etapa("Etapa 3 concluída! Avançando para a Etapa 4.1 (Definição das Buscas)...", cor=V)
+            etapa_macro = 4
+
+        # ETAPA 4 — Definição das Buscas (4.1) + Pré-Visualização (4.2)
+        elif etapa_macro == 4:
+            while True:
+                secao_topo_4 = [
+                    f"{N}[ETAPA 4.1 — DEFINIÇÃO DAS BUSCAS / DESCRITORES]{R}",
+                    "Escolha como montar suas palavras-chave e expressões booleanas.",
+                ]
+                secao_acoes_4 = [f"{N}Ações principais:{R}"]
+                if queries_salvas_etapa4:
+                    secao_acoes_4.append(f"  {V}[0]{R} Manter as {len(queries_salvas_etapa4)} busca(s) já montadas e ir para Etapa 4.2 (Pré-Visualização)")
+                secao_acoes_4.extend([
+                    f"  {V}[1]{R} Assistente Guiado no Terminal (conduz passo a passo sem exigir sintaxe prévia)",
+                    f"  {C}[2]{R} Modo Avançado: editar manualmente o arquivo '{caminho_txt.name}' com limites e links",
+                ])
+                secao_nav_4 = [
+                    f"{N}Navegação (Voltar):{R}",
+                    f"  {A}[3]{R} Voltar para Etapa 3 (Identificação Acadêmica)",
+                    f"  {A}[4]{R} Voltar para Etapa 1.2a (Fontes Ativas)",
+                ]
+                desenhar_quadro_multi(
+                    [secao_topo_4, secao_acoes_4, secao_nav_4],
+                    cor_borda=V,
+                    largura=LARGURA_QUADRO,
+                )
+                esc_padrao4 = "0" if queries_salvas_etapa4 else "1"
+                modo = input(f"  Escolha [Enter = {V}{esc_padrao4}{R}]: ").strip().lower() or esc_padrao4
+
+                if modo == "4":
+                    transicao_etapa("Retornando para Etapa 1.2a (Fontes Ativas — estado preservado)...", cor=A)
+                    etapa_macro = 1
+                    break
+                if modo in ("3", "v", "voltar"):
+                    transicao_etapa("Retornando para Etapa 3 (Identificação Acadêmica)...", cor=A)
+                    etapa_macro = 3
+                    break
+
+                if modo == "0" and queries_salvas_etapa4:
+                    queries_com_idioma = list(queries_salvas_etapa4)
+                elif modo == "1":
+                    transicao_etapa("Abrindo Construtor Booleano Guiado...", cor=V)
+                    queries_com_idioma = executar_construtor_guiado(apis_sel)
+                    queries_salvas_etapa4 = list(queries_com_idioma)
+                    _salvar_queries_no_txt(caminho_txt, queries_com_idioma)
+                elif modo == "2":
+                    transicao_etapa("Abrindo Modo Avançado (.txt)...", cor=C)
+                    print()
+                    print(f"  {C}[ABRINDO MODO AVANÇADO]{R} Abrindo '{caminho_txt.name}' em uma janela à frente...")
+                    abriu = abrir_arquivo_editor(caminho_txt)
+                    if not abriu:
+                        print(f"  {A}[AVISO]{R} Abra manualmente para editar: {caminho_txt.resolve()}")
+                    print(f"  Salve o arquivo ({V}Ctrl + S{R}) após editar seus descritores no final.")
+                    conf_txt = input_sn(f"{N}Arquivo salvo! Carregar para pré-visualização?{R} (ou 'v' voltar)")
+                    if conf_txt in ("v", "voltar"):
+                        continue
+                    if conf_txt in ("n", "nao", "não", "no"):
+                        print()
+                        print(f"  {A}Busca cancelada.{R}")
+                        print()
+                        return 0
+                    try:
+                        lidas = carregar_keywords_txt(caminho_txt)
+                        queries_com_idioma = [(q, "multi") for q in lidas]
+                        queries_salvas_etapa4 = list(queries_com_idioma)
+                    except (FileNotFoundError, ValueError) as exc:
+                        exibir_erro_etapa(
+                            "ETAPA 4.1 (ARQUIVO .TXT)",
+                            str(exc),
+                            f"Verifique se o arquivo '{caminho_txt.name}' possui ao menos 1 linha válida.",
+                        )
+                        continue
+                else:
+                    exibir_erro_etapa(
+                        "ETAPA 4.1 (DEFINIÇÃO DAS BUSCAS)",
+                        f"Opção '{modo}' não existe neste menu.",
+                        "Digite 1, 2, 3 ou 4 (ou 0 se já houver buscas salvas).",
+                    )
+                    transicao_etapa("Repetindo Etapa 4.1...", cor=A)
+                    continue
+
+                transicao_etapa("Avançando para Etapa 4.2 (Pré-Visualização Completa por Indexador)...", cor=A)
+                acao_prev, itens_prontos, lista_atualizada = _previsualizar_e_personalizar_por_indexer(queries_com_idioma, apis_sel)
+                queries_salvas_etapa4 = list(lista_atualizada)
+                if modo == "1":
+                    _salvar_queries_no_txt(caminho_txt, lista_atualizada)
+                if acao_prev == "voltar_fontes":
+                    transicao_etapa("Retornando para Etapa 1.2a (Fontes Ativas — buscas mantidas em memória!)...", cor=A)
+                    etapa_macro = 1
+                    break
+                if acao_prev == "voltar":
+                    transicao_etapa("Retornando para Etapa 4.1 (Definição das Buscas)...", cor=A)
+                    continue
+                queries_finais = itens_prontos
+                etapa_macro = 99
+                break
 
     profile = carregar_domain_profile(None)
     settings = Settings.from_env(
@@ -651,9 +937,7 @@ def executar_modo_interativo() -> int:
         academic_email=academic_email,
     )
 
-    print(
-        f"\n  {V}[INICIANDO]{R} Seleção: {A}{bloco_label}{R} | Consultas: {C}{len(queries_finais)}{R} | Pasta: {C}{pasta_pesquisa}/{R}"
-    )
+    transicao_etapa(f"Iniciando execução paralela | Seleção: {bloco_label} | Consultas: {len(queries_finais)}", cor=V)
     try:
         df = executar_pipeline(
             queries=queries_finais,
@@ -664,18 +948,25 @@ def executar_modo_interativo() -> int:
             bloco=bloco_label,
             limpar_antes=True,
         )
-        print(f"\n  {V}[CONCLUÍDO]{R} Total de registros únicos encontrados: {N}{len(df)}{R}")
+        desenhar_quadro(
+            "BUSCA CONCLUÍDA COM SUCESSO",
+            [
+                f"Total de registros únicos encontrados: {len(df)}",
+                f"Pasta da pesquisa  : {settings.output_dir.resolve()}",
+                f"Planilha Excel     : {settings.excel_path.resolve()}",
+                f"Relatório Auditoria: {settings.log_path.resolve()}",
+            ],
+            cor_borda=V,
+        )
         if len(df) == 0:
             print(
                 f"  {A}[DICA INTELIGENTE]{R} Nenhum trabalho encontrado. "
-                "Tente usar menos termos juntos ou rodar a lista paralela em inglês."
+                "Tente usar menos termos juntos ou ampliar as variações com OR."
             )
-        print(f"  Pasta da pesquisa  : {settings.output_dir.resolve()}")
-        print(f"  Planilha Excel     : {settings.excel_path.resolve()}")
-        print(f"  Relatório Auditoria: {settings.log_path.resolve()}")
 
         abrir_pasta_saida(settings.output_dir)
         return 0
     except KeyboardInterrupt:
-        print(f"\n  {A}[INTERRUPÇÃO]{R} Busca interrompida.")
+        print()
+        print(f"  {A}[INTERRUPÇÃO]{R} Busca interrompida.")
         return 130
