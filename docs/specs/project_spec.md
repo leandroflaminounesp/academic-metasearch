@@ -1,36 +1,55 @@
-# Especificação do Projeto — Motor Federado de Busca Acadêmica (`academic-metasearch`)
+# Especificação Técnica — Motor Federado de Busca Acadêmica (`academic-metasearch`)
+
+> **Trilha de Atuação:** Trilha de Pesquisa | **Versão:** `1.3.0` | **Arquitetura:** Spec-Driven Development
+
+---
 
 ## 1. Objetivo
-Fornecer uma estação computacional modular e reprodutível (**Trilha de Pesquisa**) para consulta simultânea (metabusca) em **18 fontes acadêmicas ativas 100% gratuitas e sem chave de API** (14 APIs REST + 4 repositórios OAI-PMH, além de 3 conectores legados opcionais via CLI: `scielo`, `brcris`, `hal`), oferecendo Construtor Booleano Guiado no terminal, revisão ortográfica/tradução opcional, adaptação personalizada por indexador, filtragem local e exportação deduplicada.
+
+Fornecer uma estação computacional modular e reprodutível para consulta simultânea (metabusca) em **18 fontes acadêmicas ativas 100% gratuitas e sem chave de API** (14 APIs REST + 4 repositórios OAI-PMH, além de 3 conectores legados opcionais via CLI: `scielo`, `brcris`, `hal`), oferecendo Construtor Booleano Guiado no terminal, revisão ortográfica e tradução opcional, adaptação personalizada por indexador, filtragem local e exportação deduplicada.
+
+---
 
 ## 2. Entradas
+
 1. **Assistente Interativo (`python main.py`):**
-   - Verificação inicial de conexão (`ONLINE`/`OFFLINE`).
+   - Verificação inicial de conexão (`ONLINE` / `OFFLINE`).
    - Seleção combinatória e numérica unificada de grupos, subgrupos, bases individuais ou repositórios OAI-PMH.
    - Criação de espaço isolado por pesquisa em `pesquisas/<nome>/<nome>.txt` (sem alterar `DESCRITORES_MODELO.txt`).
-   - Construtor Guiado (7 etapas reversíveis com controle de aspas, exclusões `NOT`, combinações livres ou esgotamento automático, correção ortográfica protegendo siglas e tradução pública paralela para Inglês) ou Modo Avançado via `.txt`.
+   - Construtor Guiado em 7 etapas reversíveis (aspas, exclusões `NOT`, combinações livres ou esgotamento automático, correção ortográfica protegendo siglas e tradução pública paralela para Inglês) ou Modo Avançado via `.txt`.
    - Pré-visualização com edição/exclusão de temas e ajuste fino por indexador.
+
 2. **Execução direta via CLI (`main.py --keywords ...`):**
-   - Arquivo `.txt` UTF-8 (fallback `cp1252`) com formato `EIXO | query`, `--bloco`, `--apis`, `--oai-file`, `--no-oai`, `--profile`, `--output-dir`, `--min-score`, `--retomar`.
-3. **Variável de ambiente (`.env`, opcional):**
-   - `ACADEMIC_EMAIL` (para identificação *Polite Pool* nas APIs abertas).
+   - Arquivo `.txt` UTF-8 (fallback `cp1252`) com formato `EIXO | query`.
+   - Parâmetros opcionais: `--bloco`, `--apis`, `--oai-file`, `--no-oai`, `--profile`, `--output-dir`, `--min-score`, `--retomar`.
+
+3. **Variáveis de ambiente (`.env`, opcional):**
+   - `ACADEMIC_EMAIL` (identificação cortês *Polite Pool* nas APIs abertas) e `MAX_WORKERS_PARALELOS`.
+
+---
 
 ## 3. Processamento e Resiliência
+
 1. **Adaptação por indexador (`query_adapter.py`):** ajusta cada query para o limite de caracteres e dialeto de cada base mantendo o filtro `NOT` completo localmente.
 2. **Orquestração concorrente (`pipeline.py`):** execução paralela com *rate limit* individual, *Circuit Breaker* e detecção de bloqueios anti-bot HTML.
-3. **Pontuação e filtragem (`scoring.py`):** BM25 lexical determinístico com normalização de acentos e enforcement local de exclusões `NOT` (e aplicação de `NOT` comuns ao lote OAI-PMH).
+3. **Pontuação e filtragem (`scoring.py`):** BM25 lexical determinístico com normalização de acentos e enforcement local de exclusões `NOT` (além de aplicação de `NOT` comuns ao lote OAI-PMH).
 4. **Persistência (`storage.py`):** SQLite (`WAL mode`) com deduplicação insensível a acentos (mantendo o registro de maior score) e exportação limpa sempre iniciada do zero por pesquisa (salvo `--retomar`).
 
-## 4. Saídas (em `pesquisas/<nome>/`)
-- `<nome>.txt`: descritores aprovados na pesquisa.
-- `resultados_busca.xlsx` e `resultados_busca.csv`: tabela ordenada com **10 colunas**:
-  `ID_Registro`, `Fonte_API`, `Tokens_Capturados`, `Score_Confianca`, `Titulo`, `Autores`, `Veiculo_Repositorio`, `Ano`, `URL`, `Query_Origem` (gerados quando há pelo menos 1 registro aprovado).
-- `auditoria_apis.log`: relatório técnico alinhado por query, resumo final e seção `3) DIAGNOSTICO E COMO AGIR` dialogando com os códigos `E01–E08` desta especificação.
-- `checkpoint_busca.db`: base SQLite local da execução.
+---
 
-## 5. Casos de Erro, Limites e Diagnóstico via Auditoria (`auditoria_apis.log`)
+## 4. Saídas (em `pesquisas/<nome>/`)
+
+- `<nome>.txt`: descritores aprovados na pesquisa.
+- `resultados_busca.xlsx` e `resultados_busca.csv`: tabela consolidada com **10 colunas** (`ID_Registro`, `Fonte_API`, `Tokens_Capturados`, `Score_Confianca`, `Titulo`, `Autores`, `Veiculo_Repositorio`, `Ano`, `URL`, `Query_Origem`), gerada sempre que houver ao menos 1 registro aprovado.
+- `auditoria_apis.log`: relatório técnico alinhado por query, resumo final e seção `3) DIAGNOSTICO E COMO AGIR` dialogando com os códigos `E01–E08` desta especificação.
+- `checkpoint_busca.db`: base SQLite local para retomada segura.
+
+---
+
+## 5. Casos de Erro, Limites e Diagnóstico via Auditoria
 
 ### 5.1. Erros de Entrada e Pré-Execução
+
 | Situação | Comportamento Esperado |
 | :--- | :--- |
 | **Sem internet (`OFFLINE`)** | Verificação inicial exibe `[OFFLINE]` e permite tentar reconectar (`r`), continuar mesmo assim (`s`) ou sair (`n` -> código `0`). |
@@ -39,21 +58,25 @@ Fornecer uma estação computacional modular e reprodutível (**Trilha de Pesqui
 | **LanguageTool ou tradutores públicos indisponíveis** | Cascata (`MyMemory -> Google público -> Lingva`); se todos falharem, mantém termo original marcado como `[manual]` para revisão humana. |
 
 ### 5.2. Erros de Execução e Rede (taxonomia `E01–E08` registrada no `auditoria_apis.log`)
+
 | Código | Padrão no `auditoria_apis.log` | Reação Automática do Motor | Como o Pesquisador Deve Agir |
 | :--- | :--- | :--- | :--- |
-| **`E01`** | `HTTP 401/403` ou HTML anti-bot (`Anubis`/`Cloudflare`/`Next.js`) | Converte HTML anti-bot em `403` lógico; após 3 ocorrências (6 pontos), *Circuit Breaker* pausa a API na sessão. | Apoiar-se nas fontes redundantes ativas (`OpenAlex`, `Crossref`, `DOAJ`, `BDTD`, `Oasisbr`). |
-| **`E02`** | `HTTP 429` (excesso de requisições) | Registra `AVISO/ERRO` sanitizado e pontua no *Circuit Breaker*. | Aguardar alguns minutos ou elevar o `delay` da base em `config.py`. |
-| **`E03`** | `TIMEOUT/ERR`, `EXCECAO`, `SSLError` | Força IPv4 (`AF_INET`), aplica fallback SSL e 1 retentativa após `1.2s`; segue para as demais fontes. | Reexecutar com `--retomar` ou repetir apenas a base afetada. |
-| **`E04`** | `HTTP 400/414/422` (URL longa / sintaxe) | `query_adapter.py` previne na origem; se ocorrer, registra no log com query truncada. | Ajustar a expressão apenas para esse indexador na Pré-Visualização (opção `[3]`). |
-| **`E05`** | `HTTP 404` (rota alterada na origem) | Loga ocorrência e acelera *Circuit Breaker*. | Usar fonte alternativa do mesmo grupo temático. |
-| **`E06`** | `OAI_PMH:Identify` falhou | Aborta `ListRecords` imediatamente para evitar travamento da coleta. | Verificar disponibilidade do endpoint ou desmarcá-lo na seleção. |
-| **`E07`** | Falha de parsing XML/JSON inesperado | Isola exceção por *thread*, sanitiza tokens/credenciais e prossegue com as demais bases. | Inspecionar campo `INFO` do registro no `auditoria_apis.log`. |
-| **`E08`** | `HTTP 200` com `OK: 00` / Total `0` registros | Não grava CSV/XLSX vazios e exibe dica inteligente no terminal e no log. | Reduzir quantidade de termos ligados com `AND`, revisar `NOT` ou usar lista em Inglês. |
+| `E01` | `HTTP 401/403` ou HTML anti-bot (`Anubis` / `Cloudflare` / `Next.js`) | Converte HTML anti-bot em `403` lógico; após 3 ocorrências (6 pontos), Circuit Breaker pausa a API na sessão. | Apoiar-se nas fontes redundantes ativas (`OpenAlex`, `Crossref`, `DOAJ`, `BDTD`, `Oasisbr`). |
+| `E02` | `HTTP 429` (excesso de requisições) | Registra `AVISO/ERRO` sanitizado e pontua no Circuit Breaker. | Aguardar alguns minutos ou elevar o `delay` da base em `config.py`. |
+| `E03` | `TIMEOUT/ERR`, `EXCECAO`, `SSLError` | Força IPv4 (`AF_INET`), aplica fallback SSL e 1 retentativa após `1.2s`; segue para as demais fontes. | Reexecutar com `--retomar` ou repetir apenas a base afetada. |
+| `E04` | `HTTP 400/414/422` (URL longa / sintaxe) | `query_adapter.py` previne na origem; se ocorrer, registra no log com query truncada. | Ajustar a expressão apenas para esse indexador na Pré-Visualização (opção `[3]`). |
+| `E05` | `HTTP 404` (rota alterada na origem) | Loga ocorrência e acelera Circuit Breaker. | Usar fonte alternativa do mesmo grupo temático. |
+| `E06` | `OAI_PMH:Identify` falhou | Aborta `ListRecords` imediatamente para evitar travamento da coleta. | Verificar disponibilidade do endpoint ou desmarcá-lo na seleção. |
+| `E07` | Falha de parsing XML/JSON inesperado | Isola exceção por *thread*, sanitiza tokens/credenciais e prossegue com as demais bases. | Inspecionar campo `INFO` do registro no `auditoria_apis.log`. |
+| `E08` | `HTTP 200` com `OK: 00` / Total `0` registros | Não grava CSV/XLSX vazios e exibe dica inteligente no terminal e no log. | Reduzir quantidade de termos ligados com `AND`, revisar `NOT` ou usar lista em Inglês. |
 
-*Nota sobre OAI-PMH multi-query:* Como repositórios OAI-PMH rodam em lote único (`OAI_PMH_BATCH`), apenas termos `NOT` comuns a todas as queries do lote são aplicados nesse lote.
+> **Nota sobre OAI-PMH multi-query:** como repositórios OAI-PMH rodam em lote único (`OAI_PMH_BATCH`), apenas termos `NOT` comuns a todas as queries do lote são aplicados automaticamente nessa etapa.
+
+---
 
 ## 6. Critérios de Aceite
+
 - Zero chaves de API hardcoded ou exigidas.
-- 100% da suíte `pytest` aprovada offline via *mocks* e dados sintéticos.
+- 100% da suíte `pytest` aprovada offline via mocks e dados sintéticos.
 - Consistência entre código, `README.md`, `manifest.yaml` e `project_spec.md` (`18` fontes ativas + `3` legadas).
 - Workspace limpo sem segredos ou artefatos temporários no controle de versão.
