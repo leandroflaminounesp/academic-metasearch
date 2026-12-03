@@ -107,7 +107,7 @@ def adaptar_query_para_indexer(query: str, api_nome: str) -> Tuple[str, str, str
                 f"Compactada para caber no limite ({spec.max_chars} chars / {spec.max_blocos} blocos); ajuste se desejar.",
             )
         if q_doaj != q_limpa_esp:
-            nota_not = " NOT aplicado localmente." if tem_not else ""
+            nota_not = " Exclusões (NOT) serão aplicadas na filtragem." if tem_not else ""
             return q_doaj, "ADAPTADA", f"Compactada para URL curta do DOAJ.{nota_not}"
         return q_doaj, "OK", "Compatível com DOAJ."
 
@@ -123,7 +123,12 @@ def adaptar_query_para_indexer(query: str, api_nome: str) -> Tuple[str, str, str
                 f"Reduzida para os {spec.max_blocos} núcleos principais em texto livre (evita zerar no {api_nome}); filtro completo mantido localmente.",
             )
         if q_livre != q_limpa_esp:
-            return q_livre, "ADAPTADA", "Convertida para texto livre (sem AND/OR/NOT na API; NOT filtrado localmente)."
+            msg_l = (
+                "Convertida para texto livre (base sem operadores booleanos; exclusões NOT filtradas nos resultados)."
+                if tem_not
+                else "Convertida para texto livre (esta base não utiliza operadores booleanos AND/OR)."
+            )
+            return q_livre, "ADAPTADA", msg_l
         return q_livre, "OK", "Compatível em texto livre."
 
     # booleana_simples (BDTD, Oasisbr, BrCris, LA Referencia, SciELO, Dataverse)
@@ -148,7 +153,12 @@ def adaptar_query_para_indexer(query: str, api_nome: str) -> Tuple[str, str, str
             f"Simplificada para evitar lentidão/erro ({spec.max_chars} chars / {spec.max_blocos} blocos).",
         )
     if tem_not or q_simp != q_limpa_esp:
-        return q_simp, "ADAPTADA", "Booleana simples sem NOT na API (NOT filtrado localmente)."
+        msg_s = (
+            "Booleana simples (exclusões NOT filtradas nos resultados)."
+            if tem_not
+            else "Símbolos ':' e '/' removidos para compatibilidade com a base."
+        )
+        return q_simp, "ADAPTADA", msg_s
     return q_simp, "OK", "Compatível."
 
 

@@ -250,6 +250,10 @@ class ResilienceManager:
             dicas.append(
                 "[E06 - OAI-PMH INACESSIVEL] Repositorio nao respondeu ao 'Identify'; o motor abortou 'ListRecords' para evitar travamento."
             )
+        if any(k in texto_erros for k in ("json", "xml", "parseerror", "decode", "syntaxerror", "thread_exc")):
+            dicas.append(
+                "[E07 - FALHA DE PARSING XML/JSON] Resposta inesperada da fonte isolada sem travar o motor; inspecione o campo INFO no log."
+            )
         if cb_off:
             dicas.append(
                 f"[CIRCUIT BREAKER ATIVO] Base(s) pausada(s) apos falhas seguidas ({', '.join(cb_off)}) para proteger o tempo da busca."

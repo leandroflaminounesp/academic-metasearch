@@ -66,10 +66,13 @@ class BarraProgressoVisual:
         self.t_inicio_query = self.t_inicio
         self.acumulado_sqlite = 0
         self.resilience = resilience
+        self._linhas_visiveis = 0
+        self._eh_tty = bool(getattr(sys.stdout, "isatty", lambda: False)())
 
     def iniciar_query(self, idx_query: int, eixo: str, query: str, nomes_apis: List[str]) -> None:
         with self.resilience.console_lock():
             self.t_inicio_query = time.time()
+            self._linhas_visiveis = 0
             q_exib = query if len(query) <= 105 else (query[:102] + "...")
             bases_str = ", ".join(nomes_apis)
             if len(bases_str) > 95:
@@ -92,6 +95,7 @@ class BarraProgressoVisual:
         eixo: str,
         acumulado: Optional[int] = None,
         total_apis_query: Optional[int] = None,
+        salvos_query: int = 0,
     ) -> None:
         with self.resilience.console_lock():
             if acumulado is not None:
@@ -114,38 +118,53 @@ class BarraProgressoVisual:
             cb_ativas = max(0, self.total_apis - len(self.resilience.apis_desativadas))
             cols = shutil.get_terminal_size((120, 24)).columns
 
-            if cols >= 115:
-                linha = (
-                    f"\r{self.LIMPAR_LINHA}"
+            if cols >= 105:
+                linha_1 = (
                     f"  {self.AMARELO}[{cheio}{self.CINZA}{vazio}{self.AMARELO}]{self.RESET} "
                     f"{self.NEGRITO}{pct:5.1f}%{self.RESET} | "
                     f"Base: {self.CIANO}{nome_api[:14]:<14}{self.RESET} ({idx_api}/{tot_q_apis}) | "
-                    f"Salvos: {self.VERDE}{self.acumulado_sqlite}{self.RESET} | "
-                    f"Bases ativas: {cb_ativas}/{self.total_apis} | "
-                    f"Falta query: ~{_fmt_tempo(restante_q)} | Falta total: ~{_fmt_tempo(restante_tot)}"
+                    f"Tempo est. query: ~{_fmt_tempo(restante_q)} | "
+                    f"Tempo est. total: ~{_fmt_tempo(restante_tot)}"
+                )
+                linha_2 = (
+                    f"  Salvos na query: {self.CIANO}{salvos_query}{self.RESET} | "
+                    f"Total único salvo: {self.VERDE}{self.NEGRITO}{self.acumulado_sqlite}{self.RESET} | "
+                    f"Bases ativas: {cb_ativas}/{self.total_apis}"
                 )
             else:
-                linha = (
-                    f"\r{self.LIMPAR_LINHA}"
-                    f" {self.AMARELO}[{cheio}{self.CINZA}{vazio}{self.AMARELO}]{self.RESET} "
+                linha_1 = (
+                    f"  {self.AMARELO}[{cheio}{self.CINZA}{vazio}{self.AMARELO}]{self.RESET} "
                     f"{pct:5.1f}% | {self.CIANO}{nome_api[:12]:<12}{self.RESET} ({idx_api}/{tot_q_apis}) | "
-                    f"Salvos:{self.VERDE}{self.acumulado_sqlite}{self.RESET} | "
-                    f"Ativas:{cb_ativas}/{self.total_apis} | "
                     f"Q:~{_fmt_tempo(restante_q)} | Tot:~{_fmt_tempo(restante_tot)}"
                 )
-            sys.stdout.write(linha)
+                linha_2 = (
+                    f"  Query:{self.CIANO}{salvos_query}{self.RESET} | "
+                    f"Total:{self.VERDE}{self.acumulado_sqlite}{self.RESET} | "
+                    f"Ativas:{cb_ativas}/{self.total_apis}"
+                )
+
+            if self._eh_tty:
+                if self._linhas_visiveis == 2:
+                    sys.stdout.write(f"\033[1A\r{self.LIMPAR_LINHA}{linha_1}\n{self.LIMPAR_LINHA}{linha_2}")
+                else:
+                    sys.stdout.write(f"\r{self.LIMPAR_LINHA}{linha_1}\n{self.LIMPAR_LINHA}{linha_2}")
+                    self._linhas_visiveis = 2
+            else:
+                sys.stdout.write(f"\r{self.LIMPAR_LINHA}{linha_1} || {linha_2.strip()}")
             sys.stdout.flush()
 
     def finalizar_query(self, idx_query: int, eixo: str, novos: int, acumulado: int) -> None:
         with self.resilience.console_lock():
             self.acumulado_sqlite = acumulado
             duracao_q = time.time() - self.t_inicio_query
+            limp_bloco = f"\033[1A\r{self.LIMPAR_LINHA}\n\r{self.LIMPAR_LINHA}\033[1A\r" if (self._eh_tty and self._linhas_visiveis == 2) else f"\r{self.LIMPAR_LINHA}"
+            self._linhas_visiveis = 0
             linha = (
-                f"\r{self.LIMPAR_LINHA}"
+                f"{limp_bloco}"
                 f"  {self.VERDE}[OK]{self.RESET} Query {self.NEGRITO}{idx_query}/{self.total_queries}{self.RESET} "
                 f"concluída em {duracao_q:.1f}s | "
                 f"Eixo: {self.CIANO}{eixo[:24]}{self.RESET} | "
-                f"{self.VERDE}+{novos} novos{self.RESET} | "
+                f"{self.VERDE}+{novos} novos únicos{self.RESET} | "
                 f"Total único salvo: {self.NEGRITO}{self.AMARELO}{acumulado}{self.RESET}\n"
             )
             sys.stdout.write(linha)
@@ -288,6 +307,7 @@ def executar_pipeline(
                         item_q.eixo,
                         acumulado,
                         total_apis_query=len(apis_desta_query),
+                        salvos_query=len(registros_query),
                     )
 
                 dump_csv = (idx_q % settings.csv_flush_interval == 0) or (idx_q == len(queries))

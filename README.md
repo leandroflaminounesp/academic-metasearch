@@ -51,14 +51,16 @@ Com o ambiente `.venv` ativado na raiz do projeto, execute:
 python main.py
 ~~~
 
-O assistente verifica automaticamente a conexão (`ONLINE`/`OFFLINE`) e conduz por 5 passos simples:
+O assistente verifica automaticamente a conexão (`ONLINE`/`OFFLINE`) e conduz por 5 passos com confirmações obrigatórias (`[Sim (s) / Não (n)]` na linha abaixo), blocos visuais separados (preservando cores ANSI mesmo em linhas longas) e **navegação regressiva inteligente** (retorno imediato `v` ou saltos `v0..v4` com limpeza seletiva de checkpoints):
 
-1. **Seleção unificada de fontes:** grupos, subgrupos, bases individuais ou filtro numérico misto;
-2. **Identificação da pesquisa:** cria `pesquisas/<nome>/` sempre isolado e iniciado do zero;
-3. **Identificação acadêmica opcional:** e-mail institucional para prioridade cortês (*Polite Pool*);
-4. **Definição das buscas:** pelo **Construtor Guiado** (7 etapas) ou **Modo Avançado** editando `<nome>.txt`;
-5. **Pré-visualização por indexador:** permite editar/excluir temas ou personalizar uma base específica antes da execução.
+1. **Seleção unificada de fontes (`1.1`, `1.2a`, `1.2b`):** grupos, subgrupos, bases individuais ou filtro numérico misto em evidência;
+2. **Identificação da pesquisa (`2`):** cria `pesquisas/<nome>/` sempre isolado, ciente do caminho percorrido (retorna para `1.2b` se o filtro numérico foi usado);
+3. **Identificação acadêmica opcional (`3`):** e-mail institucional para prioridade cortês (*Polite Pool*) ou seguimento `EM BRANCO` com aviso colorido e confirmação explícita;
+4. **Definição das buscas (`4.1`):** **Construtor Booleano Guiado** (Enter fluido com confirmação nos Passos 3/4/5/7, cálculo explícito de variantes, revisão PT-BR sem falsas maiúsculas e proteção de siglas) ou **Modo Avançado** editando `<nome>.txt`;
+5. **Pré-visualização por indexador (`4.2`):** exibe 100% das consultas e adaptações com motivos diretos ao pesquisador antes das ações finais `[1..3]`, aceitando Enter para iniciar (com resumo e confirmação final antes do disparo, e barra de progresso em 2 linhas).
 
+> [!TIP]
+> **Higiene para GitHub:** o arquivo `.gitignore` já protege `.venv/`, `pesquisas/`, `output/`, `.env`, bancos SQLite e logs locais para manter o repositório limpo ao enviar código.
 > [!NOTE]
 > Também há suporte completo via linha de comando (`python main.py --keywords ... --bloco geral --output-dir minha_busca`). Execute `python main.py --help` para ver todas as opções.
 
@@ -86,7 +88,8 @@ O assistente verifica automaticamente a conexão (`ONLINE`/`OFFLINE`) e conduz p
 academic-metasearch/
 ├── main.py                              # Ponto de entrada (assistente interativo e CLI)
 ├── DESCRITORES_MODELO.txt               # Modelo raiz protegido com referência de limites
-├── manifest.yaml                        # Manifesto de execução e metadados (v1.3.0)
+├── .gitignore                           # Protege .venv/, pesquisas/, output/, .env e caches no Git
+├── manifest.yaml                        # Manifesto de execução e metadados (v1.4.0)
 ├── requirements.txt                     # Dependências enxutas
 ├── AGENTS.md                            # Constituição do Harness (arquitetura, LGPD e testes)
 ├── .github/skills/                      # Skills base de engenharia (OAI, DomainProfile, pytest offline)
@@ -110,7 +113,7 @@ academic-metasearch/
 │   ├── pipeline.py                      # Orquestrador multi-thread com barra de progresso
 │   ├── interactive.py                   # Fluxo interativo guiado e pré-visualização
 │   └── connectors/                      # Conectores REST isolados + módulo OAI-PMH paralelo
-└── tests/                               # Suíte de 59 testes unitários offline (pytest)
+└── tests/                               # Suíte de 71 testes unitários offline (pytest)
 ~~~
 
 ---
@@ -151,7 +154,7 @@ Toda a validação do motor é executada **100% offline** via mocks HTTP e dados
 pytest -v
 ~~~
 
-- **Cobertura atual:** `59 passed` validando conectores, adaptação por indexador, deduplicação em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`), filtro `NOT` e fluxo interativo.
+- **Cobertura atual:** `71 passed` validando conectores, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
 
 ---
 
@@ -162,7 +165,7 @@ pytest -v
 O projeto foi construído com engenharia assistida por IA guiada por **Spec-Driven Development** (`docs/specs/project_spec.md`) e **Harness** (`AGENTS.md`, `.github/skills/` e `.agents/skills/`) em duas frentes complementares:
 
 1. **Construção, depuração e testes em campo (WSL2):** auditoria para operação 100% sem chaves de API (remoção de `CORE` e `Semantic Scholar`), correção de bugs reais (caractere residual em `interactive.py`, persistência de `Query_Origem`, parsing XML de `efetch` no PubMed e tipos mistos no OpenAIRE), criação do isolamento em `pesquisas/<nome>/`, testes reais de conectividade consolidando **18 fontes ativas** (UNESP, IPEA, UNICAMP e DIALNET confirmados em HTTP 200; `Oasisbr`/`BDTD` ajustados para IPv4 + 30s; `SciELO`, `BrCris` e `HAL` aposentados dos blocos padrão) e desenvolvimento do Construtor Booleano Guiado com proteção de siglas.
-2. **Alinhamento arquitetural e auditoria final:** formalização das 4 Skills operacionais em `.agents/skills/` complementando as 3 Skills base em `.github/skills/`, unificação de versões (`1.3.0`), implementação dos Casos de Erro `E01–E08` dialogando com `auditoria_apis.log`, correção de exclusões `NOT` no lote OAI-PMH e expansão da suíte offline para **59 testes aprovados**.
+2. **Alinhamento arquitetural e auditoria final:** formalização das 4 Skills operacionais em `.agents/skills/` complementando as 3 Skills base em `.github/skills/`, alinhamento de versões (`1.4.0`), implementação dos Casos de Erro `E01–E08` dialogando com `auditoria_apis.log`, correção de exclusões `NOT` no lote OAI-PMH, evolução da UX interativa (navegação regressiva separada com limpeza de checkpoints, quebra de linha preservando cores ANSI, barra de progresso em 2 linhas, revisão PT-BR sem `UPPERCASE_SENTENCE_START`), higienização via `.gitignore` e expansão da suíte offline para **71 testes aprovados**.
 
 ### (b) IA como Componente da Solução (Runtime)
 

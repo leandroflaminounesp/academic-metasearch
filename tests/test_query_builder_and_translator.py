@@ -221,3 +221,32 @@ def test_query_builder_renderiza_variacoes_pt_unidas_com_or():
     linha = _LinhaManual(indices_pos=[0, 1], operador="AND")
     expr = _render_linha_manual(linha, 2, rasc, not_list=["jogos"])
     assert expr == '"encomenda tecnológica" AND (inovação OR inovacao) NOT jogos'
+
+
+@patch("metasearch.translator.requests.post")
+def test_languagetool_ignora_maiuscula_inicial_e_corrige_acentuacao_e_digitacao(mock_post):
+    from metasearch.translator import verificar_ortografia_termos
+
+    mock_post.return_value = MagicMock(
+        status_code=200,
+        json=lambda: {
+            "matches": [
+                # Regra de início de frase tentando capitalizar sem acentuar -> ignorada!
+                {"offset": 0, "length": 12, "rule": {"id": "UPPERCASE_SENTENCE_START"}, "replacements": [{"value": "Inteligencia"}]},
+                # Correção real de acentuação vinda capitalizada -> preserva minúscula original!
+                {"offset": 0, "length": 12, "rule": {"id": "HUNSPELL_RULE"}, "replacements": [{"value": "Inteligência"}]},
+                # Troca de letra de digitação (m/n) -> aceita!
+                {"offset": 13, "length": 10, "rule": {"id": "MORFOLOGIK_RULE_PT_BR"}, "replacements": [{"value": "tecnologia"}]},
+            ]
+        },
+    )
+    res = verificar_ortografia_termos(["inteligencia", "tecmologia"])
+    assert res[0] == "inteligência"
+    assert res[1] == "tecnologia"
+
+
+def test_query_adapter_nao_cita_not_quando_nao_ha_exclusoes():
+    _, st, nota = adaptar_query_para_indexer('"open science" AND "artificial intelligence"', "crossref")
+    assert st == "ADAPTADA"
+    assert "NOT" not in nota
+    assert "texto livre" in nota

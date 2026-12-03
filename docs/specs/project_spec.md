@@ -13,11 +13,12 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 ## 2. Entradas
 
 1. **Assistente Interativo (`python main.py`):**
-   - Verificação inicial de conexão (`ONLINE` / `OFFLINE`).
-   - Seleção combinatória e numérica unificada de grupos, subgrupos, bases individuais ou repositórios OAI-PMH.
-   - Criação de espaço isolado por pesquisa em `pesquisas/<nome>/<nome>.txt` (sem alterar `DESCRITORES_MODELO.txt`).
-   - Construtor Guiado em 7 etapas reversíveis (aspas, exclusões `NOT`, combinações livres ou esgotamento automático, correção ortográfica protegendo siglas) ou Modo Avançado via `.txt`.
-   - Pré-visualização com edição/exclusão de temas e ajuste fino por indexador.
+   - Verificação inicial de conexão (`ONLINE` / `OFFLINE`) e confirmações `[Sim (s) / Não (n)]` obrigatórias na linha abaixo (rejeitando Enter em branco), com feedback `↳ [Sim]` / `↳ [Não]`.
+   - Navegação regressiva em bloco separado (abaixo do quadro da etapa e acima do campo de escolha, preservando cores ANSI na quebra de linhas), oferecendo retorno imediato (`v`) — inclusive para `1.2b` quando utilizada — e saltos (`v0..v4`) com limpeza seletiva de checkpoints posteriores.
+   - Seleção combinatória e numérica unificada de grupos, subgrupos, bases individuais ou repositórios OAI-PMH (`1.1`, `1.2a`, `1.2b`).
+   - Criação de espaço isolado por pesquisa em `pesquisas/<nome>/<nome>.txt` (sem alterar `DESCRITORES_MODELO.txt`) e etapa opcional de e-mail institucional com aviso colorido ao seguir `EM BRANCO`.
+   - Construtor Booleano Guiado (`Passos 1..7`) com Enter fluido + confirmação nos Passos 3/4/5/7, cálculo explícito de combinações, revisão PT-BR sem falsa capitalização (`UPPERCASE_SENTENCE_START` desativada) e proteção de siglas, ou Modo Avançado via `.txt`.
+   - Pré-visualização (`4.2`) exibindo 100% das consultas e adaptações com motivos diretos antes das ações finais `[1..3]`, aceitando Enter como aprovar/iniciar (sempre com resumo e confirmação final antes do disparo).
 
 2. **Execução direta via CLI (`main.py --keywords ...`):**
    - Arquivo `.txt` UTF-8 (fallback `cp1252`) com formato `EIXO | query`.
@@ -31,7 +32,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 ## 3. Processamento e Resiliência
 
 1. **Adaptação por indexador (`query_adapter.py`):** ajusta cada query para o limite de caracteres e dialeto de cada base mantendo o filtro `NOT` completo localmente.
-2. **Orquestração concorrente (`pipeline.py`):** execução paralela com *rate limit* individual, *Circuit Breaker* e detecção de bloqueios anti-bot HTML.
+2. **Orquestração concorrente (`pipeline.py`):** execução paralela com *rate limit* individual, *Circuit Breaker*, detecção de bloqueios anti-bot HTML e barra de progresso em 2 linhas no terminal (Linha 1: `%`, base, `Tempo est. query` e `Tempo est. total`; Linha 2: `Salvos na query`, `Total único salvo` e `Bases ativas`).
 3. **Pontuação e filtragem (`scoring.py`):** BM25 lexical determinístico com normalização de acentos e enforcement local de exclusões `NOT` (além de aplicação de `NOT` comuns ao lote OAI-PMH).
 4. **Persistência (`storage.py`):** SQLite (`WAL mode`) com deduplicação híbrida em 3 camadas (DOI normalizado, título sem subtítulo e similaridade >= 0.92 no mesmo ano, enriquecendo metadados e mantendo o maior score) e exportação limpa sempre iniciada do zero por pesquisa (salvo `--retomar`).
 
@@ -55,7 +56,8 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 | **Sem internet (`OFFLINE`)** | Verificação inicial exibe `[OFFLINE]` e permite tentar reconectar (`r`), continuar mesmo assim (`s`) ou sair (`n` -> código `0`). |
 | **Arquivo `.txt` ausente, vazio ou ANSI Windows** | Fallback automático para `cp1252`; se ausente ou vazio, lança `FileNotFoundError` / `ValueError` claro sem iniciar coleta. |
 | **Tentativa de sobrescrever `DESCRITORES_MODELO.txt` ou nome reservado** | Bloqueio explícito em `loaders.py` protegendo o modelo raiz contra perda acidental. |
-| **LanguageTool, Wikipédia ou tradutores públicos indisponíveis** | Comparação multi-provedor (`Wikipédia Conceitual -> Google público -> Lingva -> MyMemory`); se todos falharem, mantém termo original marcado como `[manual]` para revisão humana. |
+| **Enter em branco / resposta inválida em confirmações ou menus** | Menus e confirmações `[Sim/Não]` bloqueiam entrada vazia com quadro de erro vermelho; exceções fluídas documentadas (Passos 3, 4, 5, 7 e Etapa 4.2, além de e-mail opcional) sempre exigem confirmação `[Sim/Não]` explícita antes de prosseguir. |
+| **LanguageTool, Wikipédia ou tradutores públicos indisponíveis** | Desativa `UPPERCASE_SENTENCE_START` e filtra trocas só de maiúscula/minúscula no LanguageTool; na tradução, usa cascata (`Wikipédia Conceitual -> Google público -> Lingva -> MyMemory`) e fallback `[manual]`. |
 
 ### 5.2. Erros de Execução e Rede (taxonomia `E01–E08` registrada no `auditoria_apis.log`)
 
@@ -79,4 +81,5 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 - Zero chaves de API hardcoded ou exigidas.
 - 100% da suíte `pytest` aprovada offline via mocks e dados sintéticos.
 - Consistência entre código, `README.md`, `manifest.yaml` e `project_spec.md` (`18` fontes ativas + `3` legadas).
-- Workspace limpo sem segredos ou artefatos temporários no controle de versão.
+- Suíte offline `pytest -v` 100% aprovada (`71` testes).
+- Workspace limpo protegido por `.gitignore` (sem `.venv/`, `.env`, `pesquisas/`, `output/` ou artefatos temporários no controle de versão).

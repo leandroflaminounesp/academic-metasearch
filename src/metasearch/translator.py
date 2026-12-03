@@ -172,12 +172,48 @@ def traduzir_lista_termos(termos: List[str], timeout: float = 4.0) -> List[Tuple
     ]
 
 
+def _sem_acentos_lt(texto: str) -> str:
+    import unicodedata
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", texto or "")
+        if not unicodedata.combining(c)
+    )
+
+
+def _escolher_sugestao_ortografica(trecho_orig: str, repls: List[Dict[str, str]]) -> str:
+    """
+    Seleciona a melhor correção de acentuação/digitação, descartando trocas
+    puramente de maiúscula/minúscula e preservando a caixa inicial do usuário.
+    """
+    orig_sem_ac = _sem_acentos_lt(trecho_orig).lower()
+    cands_validos: List[str] = []
+    for r in repls:
+        val = (r.get("value") or "").strip()
+        if not val:
+            continue
+        if val.lower() == trecho_orig.lower():
+            # Ignora sugestão que só altera maiúscula/minúscula sem acentuar nem corrigir grafia
+            continue
+        if trecho_orig[0].islower() and val[0].isupper():
+            val = val[0].lower() + val[1:]
+        if val != trecho_orig:
+            cands_validos.append(val)
+
+    if not cands_validos:
+        return ""
+    for cand in cands_validos:
+        if _sem_acentos_lt(cand).lower() == orig_sem_ac:
+            return cand
+    return cands_validos[0]
+
+
 def verificar_ortografia_termos(
     termos: List[str], timeout: float = 4.5
 ) -> Dict[int, str]:
     """
     Verifica ortografia e acentuação em Português (via API pública gratuita LanguageTool)
-    protegendo siglas em maiúsculas (ex: ETEC, BNDES, UFSM) contra substituições falsas.
+    desativando capitalização de início de frase, protegendo siglas (ETEC, BNDES, UFSM)
+    e preservando minúsculas originais do pesquisador.
     """
     if not termos:
         return {}
@@ -192,7 +228,11 @@ def verificar_ortografia_termos(
     try:
         resp = requests.post(
             "https://api.languagetool.org/v2/check",
-            data={"text": bloco, "language": "pt-BR"},
+            data={
+                "text": bloco,
+                "language": "pt-BR",
+                "disabledRules": "UPPERCASE_SENTENCE_START,WHITESPACE_RULE",
+            },
             timeout=timeout,
         )
         if resp.status_code != 200:
@@ -203,20 +243,22 @@ def verificar_ortografia_termos(
 
     por_linha: Dict[int, List[Tuple[int, int, str]]] = {}
     for m in matches:
+        regra_id = ((m.get("rule") or {}).get("id") or "").upper()
+        if regra_id in ("UPPERCASE_SENTENCE_START", "WHITESPACE_RULE"):
+            continue
         off = m.get("offset")
         comp = m.get("length")
         repls = m.get("replacements") or []
         if off is None or comp is None or not repls:
-            continue
-        sug = (repls[0].get("value") or "").strip()
-        if not sug:
             continue
         for idx, (ini, fim) in enumerate(limites):
             if ini <= off and (off + comp) <= fim:
                 trecho_orig = termos[idx][off - ini : off - ini + comp]
                 if len(trecho_orig) >= 2 and trecho_orig.isupper():
                     break
-                por_linha.setdefault(idx, []).append((off - ini, comp, sug))
+                sug = _escolher_sugestao_ortografica(trecho_orig, repls)
+                if sug:
+                    por_linha.setdefault(idx, []).append((off - ini, comp, sug))
                 break
 
     corrigidos: Dict[int, str] = {}

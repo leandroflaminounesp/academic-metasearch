@@ -1,26 +1,36 @@
-# Segredos e variáveis locais
-.env
-
-# Ambiente virtual e cache Python
+# Ambientes virtuais Python
 .venv/
+venv/
+env/
+ENV/
+
+# Caches e artefatos de teste/build
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
 
-# Artefatos de execução, bancos e planilhas geradas
+# Pesquisas pessoais e saídas geradas em execução
+pesquisas/
+output/
 *.db
 *.db-wal
 *.db-shm
-*.csv
-*.xlsx
-*.log
-logs/
-output/
-output_*/
-pesquisas/
+auditoria_apis.log
 
-# Arquivos temporários de auditoria / dump
-mapa.txt
-parte*.txt
-projeto*.txt
-.backup_auditoria*/
+# Segredos e variáveis de ambiente locais
+.env
+.env.*
+!.env.example
+
+# Editor e sistema operacional
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/

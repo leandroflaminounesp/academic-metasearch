@@ -5,8 +5,11 @@ project:
   description: >
     Motor federado de busca acadêmica multi-base com suporte a 18 fontes ativas
     100% gratuitas e sem chave de API (14 bases de busca direta + 4 repositórios OAI-PMH,
-    além de 3 conectores legados opcionais via CLI), construtor booleano guiado no terminal,
-    revisão gramatical/tradução opcional, adaptação por indexador, tradução científica comparativa, deduplicação híbrida (DOI + título) e exportação em Excel/CSV e auditoria.
+    além de 3 conectores legados opcionais via CLI), assistente interativo com navegação
+    regressiva separada e limpeza de checkpoints, construtor booleano guiado com revisão
+    ortográfica PT-BR (sem falsa capitalização e com proteção de siglas), adaptação por
+    indexador com motivos diretos, barra de progresso em 2 linhas, deduplicação híbrida
+    (DOI + título) e exportação em Excel/CSV e auditoria E01-E08.
 
 execution:
   entrypoint: "main.py"
@@ -45,4 +48,6 @@ connectors:
 quality:
   test_runner: "pytest"
   test_directory: "tests/"
+  test_count: 71
   network_in_tests: false
+  git_hygiene: ".gitignore protege .venv/, pesquisas/, output/ e .env"

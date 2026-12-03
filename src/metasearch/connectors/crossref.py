@@ -41,7 +41,7 @@ def consultar_crossref(
                 resumo = re.sub(r"<[^>]+>", " ", item.get("abstract") or "")
                 cont_titles = item.get("container-title") or []
                 local = cont_titles[0] if cont_titles else (item.get("publisher") or "Crossref")
-                issued = item.get("issued", {}).get("date-parts", [[None]])
+                issued = (item.get("issued") or {}).get("date-parts") or [[None]]
                 ano = issued[0][0] if issued and issued[0] else ""
                 url_trab = item.get("URL") or (f"https://doi.org/{item['DOI']}" if "DOI" in item else "")
                 autores_raw = item.get("author", [])

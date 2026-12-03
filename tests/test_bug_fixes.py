@@ -423,3 +423,15 @@ def test_deduplicacao_hibrida_por_doi_e_subtitulo_e_preserva_10_colunas(tmp_path
     linha_doi = df[df["Fonte_API"] == "07.OPENAIRE"].iloc[0]
     assert "Harnessing Technology" in linha_doi["Titulo"]
     assert linha_doi["Autores"] == "Dian Damayanti; Cicih Ratnasih"
+
+
+def test_auditoria_gera_guia_diagnostico_e07_em_falha_parsing(tmp_path):
+    log_file = tmp_path / "audit_e07.log"
+    rm = ResilienceManager(log_path=log_file, agrupar_por_query=True)
+    rm.iniciar_bloco_query()
+    rm.registrar_log("ERRO", "07.OPENAIRE", "q1", "EXCECAO", 0, "JSONDecodeError: Expecting value", 0.5)
+    rm.finalizar_bloco_query(1, 1, "EIXO_1", "q1", "geral", ["openaire"], 0, 0)
+    rm.registrar_resumo_final(total_unicos=0, elapsed_total=0.5)
+
+    conteudo = log_file.read_text(encoding="utf-8")
+    assert "[E07 - FALHA DE PARSING XML/JSON]" in conteudo

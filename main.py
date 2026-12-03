@@ -115,20 +115,24 @@ def main() -> int:
             print(f"[AVISO] {exc}")
             return 1
 
-    queries = carregar_keywords_txt(args.keywords)
-    for aviso in analisar_qualidade_queries(queries, bloco=args.bloco):
-        print(f"[AVISO INTELIGENTE] {aviso}")
+    try:
+        queries = carregar_keywords_txt(args.keywords)
+        for aviso in analisar_qualidade_queries(queries, bloco=args.bloco):
+            print(f"[AVISO INTELIGENTE] {aviso}")
 
-    if args.apis is not None:
-        apis_sel = args.apis
-        usar_oai = not args.no_oai
-    else:
-        apis_sel, usar_oai, _ = resolver_selecao_combinada(args.bloco)
-        if args.no_oai:
-            usar_oai = False
+        if args.apis is not None:
+            apis_sel = args.apis
+            usar_oai = not args.no_oai
+        else:
+            apis_sel, usar_oai, _ = resolver_selecao_combinada(args.bloco)
+            if args.no_oai:
+                usar_oai = False
 
-    profile = carregar_domain_profile(args.profile)
-    oai_endpoints = carregar_oai_endpoints_txt(args.oai_file) if usar_oai else []
+        profile = carregar_domain_profile(args.profile)
+        oai_endpoints = carregar_oai_endpoints_txt(args.oai_file) if usar_oai else []
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[ERRO] {exc}")
+        return 1
 
     score_min = args.min_score if args.min_score is not None else profile.score_minimo_recomendado
     settings = Settings.from_env(output_dir=args.output_dir, score_minimo=score_min)
