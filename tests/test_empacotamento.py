@@ -41,7 +41,7 @@ def test_documentos_citam_a_contagem_de_testes_do_manifest():
     roteiro = (RAIZ / "docs" / "ROTEIRO_PITCH.md").read_text(encoding="utf-8")
     readme = (RAIZ / "README.md").read_text(encoding="utf-8")
     spec = (RAIZ / "docs" / "specs" / "project_spec.md").read_text(encoding="utf-8")
-    assert f"{n} testes" in roteiro and f"{n} passed" in roteiro
+    assert f"{n} testes" in roteiro
     assert f"{n} passed" in readme and f"{n} testes" in readme
     assert f"`{n}` testes" in spec
 

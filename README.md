@@ -106,7 +106,7 @@ academic-metasearch/
 │   ├── specs/project_spec.md            # Especificação técnica e casos de erro (E01–E08)
 │   ├── GUIA_E_CASO_DE_USO.md            # Desafios reais em linguagem simples e caso de uso auditado
 │   ├── ROADMAP_EXPANSAO_GLOBAL.md       # Evoluções futuras planejadas
-│   └── ROTEIRO_PITCH.md                 # Roteiro do vídeo de apresentação (4 a 5 min)
+│   └── ROTEIRO_PITCH.md                 # Roteiro do vídeo de apresentação (cerca de 4 min)
 ├── data/
 │   ├── keywords.example.txt             # Exemplo enxuto de descritores
 │   └── oai_endpoints.example.txt        # Lista configurável de repositórios OAI-PMH
@@ -202,7 +202,7 @@ Em tempo de execução, **o software não executa LLMs generativos nem realizou 
 - **Limites da automação:** o score BM25 é apoio de triagem lexical e não substitui a leitura crítica do pesquisador; sugestões ortográficas e cobertura final dependem de serviços e fontes externas (rastreadas em `auditoria_apis.log`).
 - **Validação humana e técnica:** revisão contínua dos códigos gerados, testes de campo em fontes reais, auditoria de aderência entre código e Spec e execução automatizada offline (`pytest -v`).
 
-> Consulte também [`docs/GUIA_E_CASO_DE_USO.md`](docs/GUIA_E_CASO_DE_USO.md) para ver os desafios práticos em linguagem simples e o estudo de caso real auditado (`1.353` registros brutos -> `591` únicos), além de [`docs/ROTEIRO_PITCH.md`](docs/ROTEIRO_PITCH.md) para a apresentação executiva.
+> Consulte também [`docs/GUIA_E_CASO_DE_USO.md`](docs/GUIA_E_CASO_DE_USO.md) para ver os desafios práticos em linguagem simples e o estudo de caso real auditado (`1.353` registros brutos -> `591` únicos), além de [`docs/ROTEIRO_PITCH.md`](docs/ROTEIRO_PITCH.md) para o roteiro do vídeo de apresentação.
 
 ---
 
