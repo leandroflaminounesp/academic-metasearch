@@ -95,6 +95,7 @@ academic-metasearch/
 ├── pyproject.toml                       # Empacotamento, comando `academic-metasearch`, pytest, ruff e mypy
 ├── DESCRITORES_MODELO.txt               # Modelo raiz protegido com referência de limites
 ├── .gitignore                           # Protege .venv/, pesquisas/, output/, .env e caches no Git
+├── .env.example                         # Modelo de configuração local opcional (e-mail, paralelismo, TLS)
 ├── manifest.yaml                        # Manifesto de execução e metadados (v1.5.0)
 ├── requirements.txt                     # Dependências enxutas (espelha o pyproject.toml)
 ├── .github/workflows/ci.yml             # Integração contínua: pytest (Linux/Windows), ruff e mypy
@@ -104,7 +105,8 @@ academic-metasearch/
 ├── docs/
 │   ├── specs/project_spec.md            # Especificação técnica e casos de erro (E01–E08)
 │   ├── GUIA_E_CASO_DE_USO.md            # Desafios reais em linguagem simples e caso de uso auditado
-│   └── ROTEIRO_PITCH.md                 # Roteiro executivo de apresentação e demonstração (4–8 min)
+│   ├── ROADMAP_EXPANSAO_GLOBAL.md       # Evoluções futuras planejadas
+│   └── ROTEIRO_PITCH.md                 # Roteiro do vídeo de apresentação (4 a 5 min)
 ├── data/
 │   ├── keywords.example.txt             # Exemplo enxuto de descritores
 │   └── oai_endpoints.example.txt        # Lista configurável de repositórios OAI-PMH
@@ -112,7 +114,7 @@ academic-metasearch/
 │   ├── cli.py                           # Linha de comando e entrada do assistente interativo
 │   ├── config.py                        # Timeouts, delays e variáveis de ambiente
 │   ├── loaders.py                       # Leitura .txt (UTF-8/cp1252), validação e modelo
-│   ├── translator.py                    # Revisão PT-BR (LanguageTool) e tradução PT->EN (MyMemory/Wikipédia)
+│   ├── translator.py                    # Revisão ortográfica PT-BR (LanguageTool); tradução PT->EN reservada
 │   ├── query_builder.py                 # Construtor Booleano Guiado com combinatória e esgotamento
 │   ├── query_adapter.py                 # Adaptação de queries e limites por indexador
 │   ├── resilience.py                    # Rede, rate limit, Circuit Breaker, log e diagnósticos E01–E08
@@ -121,7 +123,7 @@ academic-metasearch/
 │   ├── pipeline.py                      # Orquestrador multi-thread com barra de progresso
 │   ├── interactive.py                   # Fluxo interativo guiado e pré-visualização
 │   └── connectors/                      # Conectores REST + OAI-PMH; base.py concentra o contrato comum
-└── tests/                               # Suíte de 225 testes unitários offline (pytest)
+└── tests/                               # Suíte de 228 testes unitários offline (pytest)
 ~~~
 
 ---
@@ -167,7 +169,7 @@ mypy
 
 - **Rede bloqueada nos testes:** `tests/conftest.py` faz qualquer teste que tente acessar a internet falhar na hora, garantindo que a suíte nunca dependa das APIs reais.
 - **Integração contínua:** `.github/workflows/ci.yml` roda a suíte no GitHub Actions (Linux com Python 3.11, 3.12 e 3.13, e Windows) e as checagens `ruff` e `mypy` em cada pull request e em cada push na `master`.
-- **Cobertura atual:** `225 passed` validando o contrato comum de todos os conectores (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), XML externo lido com `defusedxml` (bloqueio de *billion laughs* e XXE), cada etapa do assistente e cada passo do Construtor Guiado isoladamente, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
+- **Cobertura atual:** `228 passed` validando o contrato comum de todos os conectores (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), XML externo lido com `defusedxml` (bloqueio de *billion laughs* e XXE), cada etapa do assistente e cada passo do Construtor Guiado isoladamente, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
 
 ---
 
@@ -175,10 +177,12 @@ mypy
 
 ### (a) IA como Ferramenta no Desenvolvimento
 
-O projeto foi construído com engenharia assistida por IA guiada por **Spec-Driven Development** (`docs/specs/project_spec.md`) e **Harness** (`AGENTS.md`, `.github/skills/` e `.agents/skills/`) em duas frentes complementares:
+O projeto foi construído com engenharia assistida por IA guiada por **Spec-Driven Development** (`docs/specs/project_spec.md`) e **Harness** (`AGENTS.md`, `.github/skills/` e `.agents/skills/`), sempre com revisão humana e validação por testes, em quatro frentes:
 
-1. **Construção, depuração e testes em campo (WSL2):** auditoria para operação 100% sem chaves de API (remoção de `CORE` e `Semantic Scholar`), correção de bugs reais (caractere residual em `interactive.py`, persistência de `Query_Origem`, parsing XML de `efetch` no PubMed e tipos mistos no OpenAIRE), criação do isolamento em `pesquisas/<nome>/`, testes reais de conectividade consolidando **18 fontes ativas** (UNESP, IPEA, UNICAMP e DIALNET confirmados em HTTP 200; `Oasisbr`/`BDTD` ajustados para IPv4 + 30s; `SciELO`, `BrCris` e `HAL` aposentados dos blocos padrão) e desenvolvimento do Construtor Booleano Guiado com proteção de siglas.
-2. **Alinhamento arquitetural e auditoria final:** formalização das 4 Skills operacionais em `.agents/skills/` complementando as 3 Skills base em `.github/skills/`, alinhamento de versões (`1.4.0`), implementação dos Casos de Erro `E01–E08` dialogando com `auditoria_apis.log`, correção de exclusões `NOT` no lote OAI-PMH, evolução da UX interativa (navegação regressiva separada com limpeza de checkpoints, quebra de linha preservando cores ANSI, barra de progresso em 2 linhas, revisão PT-BR sem `UPPERCASE_SENTENCE_START`), higienização via `.gitignore` e expansão da suíte offline para **71 testes aprovados**.
+1. **Planejamento e arquitetura:** divisão em módulos (motor genérico separado do tema via `DomainProfile`), operação 100% sem chaves de API (remoção de `CORE` e `Semantic Scholar`) e especificação de entradas, saídas e casos de erro `E01–E08`.
+2. **Implementação e refatoração:** conectores para fontes heterogêneas (REST e OAI-PMH) sobre um contrato comum, Construtor Booleano Guiado, adaptação por indexador e deduplicação híbrida.
+3. **Geração de testes:** suíte offline com dados sintéticos e mocks HTTP (`pytest`), testes de contrato para todos os conectores e bloqueio de rede durante os testes.
+4. **Diagnóstico de falhas em campo (WSL2):** bloqueio anti-bot no `SciELO`, API descontinuada no `BrCris`, conexão recusada no `HAL`, lentidão em IPv6 no `Oasisbr`/`BDTD`, parsing XML do `efetch` no PubMed e correção ortográfica alterando siglas (`ETEC`), que resultaram no catálogo de **18 fontes verificadas**, no detector anti-bot e na proteção de siglas.
 
 ### (b) IA como Componente da Solução (Runtime)
 
@@ -187,7 +191,7 @@ Em tempo de execução, **o software não executa LLMs generativos nem realizou 
 - **Montagem e adaptação de queries (`query_builder.py`, `query_adapter.py`):** lógica determinística e análise combinatória.
 - **Pontuação e ranqueamento (`scoring.py`):** algoritmo lexical **BM25** clássico com normalização de acentos e filtro local `NOT`.
 - **Deduplicação híbrida (`storage.py`):** correspondência por DOI normalizado, título com e sem subtítulo e similaridade estrutural (`SequenceMatcher`, com pré-filtro vetorizado) em SQLite, sem fundir trabalhos com subtítulos diferentes ou autoria conflitante.
-- **Apoio linguístico comparativo opcional (`translator.py`):** apenas nas etapas opcionais de ortografia PT-BR e tradução PT→EN do Construtor Guiado, consulta apenas APIs públicas, gratuitas, sem chave e com documentação oficial (**LanguageTool**, **Wikipédia conceitual** e **MyMemory**), exibindo alternativas para escolha ou união `OR` pelo pesquisador.
+- **Apoio linguístico opcional (`translator.py`):** no Passo 6 do Construtor Guiado, a revisão ortográfica PT-BR consulta o **LanguageTool** (API pública, gratuita e sem chave), preservando siglas e exibindo sugestões para escolha ou união `OR` pelo pesquisador. A tradução PT→EN não faz parte do fluxo atual: para alcançar a literatura internacional, o pesquisador monta também um tema com os descritores em inglês (as funções de tradução por APIs documentadas ficam reservadas para a evolução "Tradução N×N" do roadmap).
 
 ---
 
@@ -195,7 +199,7 @@ Em tempo de execução, **o software não executa LLMs generativos nem realizou 
 
 - **Privacidade e LGPD:** coleta restrita a metadados bibliográficos públicos, zero segredos no código e sanitização automática de URLs e tokens nos logs (`sanitizar_detalhe`).
 - **Polite Scraping:** respeito a intervalos individuais por API (`delays`), `User-Agent` identificável e Circuit Breaker automático.
-- **Limites da automação:** o score BM25 é apoio de triagem lexical e não substitui a leitura crítica do pesquisador; traduções automáticas e cobertura final dependem de fontes externas (rastreadas em `auditoria_apis.log`).
+- **Limites da automação:** o score BM25 é apoio de triagem lexical e não substitui a leitura crítica do pesquisador; sugestões ortográficas e cobertura final dependem de serviços e fontes externas (rastreadas em `auditoria_apis.log`).
 - **Validação humana e técnica:** revisão contínua dos códigos gerados, testes de campo em fontes reais, auditoria de aderência entre código e Spec e execução automatizada offline (`pytest -v`).
 
 > Consulte também [`docs/GUIA_E_CASO_DE_USO.md`](docs/GUIA_E_CASO_DE_USO.md) para ver os desafios práticos em linguagem simples e o estudo de caso real auditado (`1.353` registros brutos -> `591` únicos), além de [`docs/ROTEIRO_PITCH.md`](docs/ROTEIRO_PITCH.md) para a apresentação executiva.

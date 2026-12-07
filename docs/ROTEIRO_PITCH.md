@@ -49,10 +49,10 @@ Roteiro objetivo do pitch do `academic-metasearch` (**Trilha de Pesquisa**), seg
 
 ### 6. Qualidade, testes e reprodutibilidade (3:10 – 3:35)
 
-**Tela:** `pytest -v` terminando em `225 passed`; depois `README.md`, `requirements.txt` e `manifest.yaml`.
+**Tela:** `pytest -v` terminando em `228 passed`; depois `README.md`, `requirements.txt` e `manifest.yaml`.
 
 **Fala:**
-> Para validar o código gerado com IA, há 225 testes unitários em `tests`, executados com `pytest`, com dados sintéticos e sem acesso à internet. A cada alteração, eles rodam automaticamente no GitHub Actions. O `README.md` traz as instruções de instalação e uso, as dependências estão no `requirements.txt` e o `manifest.yaml` descreve versão, entradas, saídas e fontes.
+> Para validar o código gerado com IA, há 228 testes unitários em `tests`, executados com `pytest`, com dados sintéticos e sem acesso à internet. A cada alteração, eles rodam automaticamente no GitHub Actions. O `README.md` traz as instruções de instalação e uso, as dependências estão no `requirements.txt` e o `manifest.yaml` descreve versão, entradas, saídas e fontes.
 
 ### 7. Ética e segurança (3:35 – 4:05)
 

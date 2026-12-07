@@ -586,7 +586,9 @@ def _gerar_queries_do_rascunho(rascunho: _TemaRascunho) -> List[Tuple[str, str, 
         if expr and expr not in vistas:
             vistas.add(expr)
             eixo_nome = rascunho.nome_eixo if len(linhas) == 1 else f"{rascunho.nome_eixo}_{contador:02d}"
-            saidas.append((eixo_nome, expr, "pt"))
+            # "multi": sem etapa de tradução, cada consulta segue para todas as bases selecionadas
+            # (um rótulo "pt" excluiria as bases de escopo inglês, como PubMed, DOAJ e ERIC).
+            saidas.append((eixo_nome, expr, "multi"))
             contador += 1
     return saidas
 

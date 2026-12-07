@@ -253,3 +253,13 @@ def test_query_adapter_nao_cita_not_quando_nao_ha_exclusoes():
     assert st == "ADAPTADA"
     assert "NOT" not in nota
     assert "texto livre" in nota
+
+
+def test_consultas_do_construtor_chegam_a_todas_as_bases_selecionadas():
+    from metasearch.query_builder import _TemaRascunho, _gerar_queries_do_rascunho
+
+    rascunho = _TemaRascunho(nome_eixo="TEMA_01", termos_brutos=["evasão", "ensino técnico"])
+    geradas = _gerar_queries_do_rascunho(rascunho)
+    assert geradas and all(idioma == "multi" for _, _, idioma in geradas)
+    apis = ["openalex", "bdtd", "pubmed", "doaj", "eric", "arxiv"]
+    assert filtrar_apis_por_idioma(apis, geradas[0][2]) == apis

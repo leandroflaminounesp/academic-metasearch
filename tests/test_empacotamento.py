@@ -46,6 +46,40 @@ def test_documentos_citam_a_contagem_de_testes_do_manifest():
     assert f"`{n}` testes" in spec
 
 
+def test_readme_e_agents_citam_todos_os_documentos_modulos_e_skills():
+    readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+    agents = (RAIZ / "AGENTS.md").read_text(encoding="utf-8")
+    documentos = [p.name for p in (RAIZ / "docs").rglob("*.md")]
+    modulos = [p.name for p in (RAIZ / "src" / "metasearch").glob("*.py") if p.name != "__init__.py"]
+    assert [nome for nome in documentos + modulos if nome not in readme] == []
+    skills = [p.parent.name for pasta in (".github/skills", ".agents/skills") for p in (RAIZ / pasta).glob("*/SKILL.md")]
+    assert len(skills) == 7
+    assert [nome for nome in skills if f"`{nome}`" not in agents] == []
+
+
+def test_manifest_descreve_os_mesmos_conectores_repositorios_e_colunas_do_codigo(tmp_path):
+    from metasearch.connectors import CONECTORES_DISPONIVEIS
+    from metasearch.storage import carregar_dataframe_consolidado, inicializar_checkpoint_db
+
+    manifest = (RAIZ / "manifest.yaml").read_text(encoding="utf-8")
+    bloco = manifest.split("\nconnectors:", 1)[1].split("\nquality:", 1)[0]
+    listas = {chave: re.findall(r'"([^"]+)"', itens) for chave, itens in re.findall(r"^\s*(\w+):\s*\[([^\]]*)\]", bloco, re.MULTILINE)}
+    oai = listas.pop("university_oai_pmh")
+    legados = listas.pop("legacy_cli_optional")
+    rest = {nome for nomes in listas.values() for nome in nomes}
+    assert (len(rest), len(oai), len(legados)) == (14, 4, 3)
+    assert rest | set(legados) == set(CONECTORES_DISPONIVEIS)
+
+    linhas_oai = (RAIZ / "data" / "oai_endpoints.example.txt").read_text(encoding="utf-8").splitlines()
+    codigos = [linha.split("|")[0].strip().lower() for linha in linhas_oai if linha.strip() and not linha.lstrip().startswith("#")]
+    assert len(codigos) == len(oai) and all(any(nome in codigo for codigo in codigos) for nome in oai)
+
+    colunas_manifest = re.findall(r'^\s*- "([^"]+)"', manifest.split("columns:", 1)[1].split("\nconnectors:", 1)[0], re.MULTILINE)
+    db = tmp_path / "checkpoint.db"
+    inicializar_checkpoint_db(db)
+    assert list(carregar_dataframe_consolidado(db).columns) == colunas_manifest
+
+
 def test_dependencias_do_pyproject_e_requirements_estao_alinhadas():
     runtime = {_nome_pacote(d) for d in _pyproject()["project"]["dependencies"]}
     linhas = (RAIZ / "requirements.txt").read_text(encoding="utf-8").splitlines()

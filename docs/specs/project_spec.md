@@ -22,7 +22,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 
 2. **Execução direta via CLI (`academic-metasearch --keywords ...` ou `python main.py --keywords ...`):**
    - Arquivo `.txt` UTF-8 (fallback `cp1252`) com formato `EIXO | query`.
-   - Parâmetros opcionais: `--bloco`, `--apis`, `--oai-file`, `--no-oai`, `--profile`, `--output-dir`, `--min-score`, `--retomar`.
+   - Parâmetros opcionais: `--bloco`, `--apis`, `--oai-file`, `--no-oai`, `--profile`, `--output-dir`, `--min-score`, `--retomar`, `--interativo` (abre o assistente) e `--gerar-txt <arquivo>` (gera um modelo de descritores e encerra).
 
 3. **Variáveis de ambiente (`.env`, opcional):**
    - `ACADEMIC_EMAIL` (identificação cortês *Polite Pool* nas APIs abertas; sempre mascarado no log), `MAX_WORKERS_PARALELOS` (inteiro >= 1; valor inválido volta ao padrão `8`) e `PERMITIR_FALLBACK_TLS` (`1` padrão / `0` bloqueia requisições a hosts com certificado inválido).
@@ -57,7 +57,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 | **Arquivo `.txt` ausente, vazio ou ANSI Windows** | Fallback automático para `cp1252`; se ausente ou vazio, lança `FileNotFoundError` / `ValueError` claro sem iniciar coleta. |
 | **Tentativa de sobrescrever `DESCRITORES_MODELO.txt` ou nome reservado** | Bloqueio explícito em `loaders.py` protegendo o modelo raiz contra perda acidental. |
 | **Enter em branco / resposta inválida em confirmações ou menus** | Menus e confirmações `[Sim/Não]` bloqueiam entrada vazia com quadro de erro vermelho; exceções fluídas documentadas (Passos 3, 4, 5, 7 e Etapa 4.2, além de e-mail opcional) sempre exigem confirmação `[Sim/Não]` explícita antes de prosseguir. |
-| **LanguageTool, Wikipédia ou tradutores públicos indisponíveis** | Desativa `UPPERCASE_SENTENCE_START` e filtra trocas só de maiúscula/minúscula no LanguageTool; na tradução, consulta só provedores públicos documentados (`MyMemory` e `Wikipédia Conceitual` via interwiki, em cascata) e usa fallback `[manual]`. |
+| **LanguageTool indisponível ou sugestões indevidas** | Desativa `UPPERCASE_SENTENCE_START`, protege siglas e filtra trocas só de maiúscula/minúscula; se o serviço não responder, o Passo 6 segue sem sugestões, mantendo os termos como digitados. |
 
 ### 5.2. Erros de Execução e Rede (taxonomia `E01–E08` registrada no `auditoria_apis.log`)
 
@@ -81,7 +81,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 - Zero chaves de API hardcoded ou exigidas.
 - 100% da suíte `pytest` aprovada offline via mocks e dados sintéticos.
 - Consistência entre código, `README.md`, `manifest.yaml` e `project_spec.md` (`18` fontes ativas + `3` legadas).
-- Suíte offline `pytest -v` 100% aprovada (`225` testes), com acesso à rede bloqueado durante os testes (`tests/conftest.py`).
+- Suíte offline `pytest -v` 100% aprovada (`228` testes), com acesso à rede bloqueado durante os testes (`tests/conftest.py`).
 - Todo conector de busca cumpre o contrato comum de `connectors/base.py` (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), verificado para todas as fontes do catálogo em `tests/test_contrato_conectores.py`.
 - XML vindo de fontes externas é sempre lido com `defusedxml` (nunca com `xml.etree` direto).
 - Integração contínua (`.github/workflows/ci.yml`) aprovada: `pytest` em Linux (Python 3.11–3.13) e Windows, `ruff check .` e `mypy`.

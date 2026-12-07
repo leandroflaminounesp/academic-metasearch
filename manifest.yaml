@@ -50,7 +50,7 @@ connectors:
 quality:
   test_runner: "pytest"
   test_directory: "tests/"
-  test_count: 225
+  test_count: 228
   network_in_tests: false
   network_guard: "tests/conftest.py bloqueia socket e requests durante os testes"
   ci: ".github/workflows/ci.yml (pytest em Linux 3.11-3.13 e Windows; ruff; mypy)"
