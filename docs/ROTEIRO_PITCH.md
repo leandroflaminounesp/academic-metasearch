@@ -1,160 +1,69 @@
-# Roteiro do Vídeo de Apresentação (cerca de 7 minutos e meio)
+# Roteiro do Vídeo de Apresentação (cerca de 4 minutos e meio)
 
-Roteiro para gravar o pitch do `academic-metasearch` (**Trilha de Pesquisa**) em linguagem simples, para quem nunca viu nem usou a ferramenta.
+Roteiro objetivo do pitch do `academic-metasearch` (**Trilha de Pesquisa**), seguindo os componentes exigidos na proposta do projeto final. Leia os trechos **Fala**; **Tela** indica o que mostrar.
 
-- **Como usar:** leia em voz alta os trechos **🎙️ Fala**; os trechos **🖥️ Na tela** dizem o que mostrar enquanto fala.
-- **Tempo:** o texto falado tem cerca de 1.070 palavras, o que dá uns 7 minutos e meio em ritmo tranquilo (cerca de 145 palavras por minuto), dentro do limite de 4 a 8 minutos. Se no ensaio passar de 8 minutos, resuma os blocos 3 e 9 em uma frase cada (economiza cerca de 40 segundos).
-- **Tom:** comece como uma propaganda (o problema e a ferramenta resolvendo) e só depois entre na parte técnica, sempre explicando cada termo com uma comparação do dia a dia.
+**Antes de gravar:** deixe abertos o `README.md`, a árvore do projeto, `docs/specs/project_spec.md`, `AGENTS.md`, as pastas `.github/skills/` e `.agents/skills/`, a saída de `pytest -v` e a planilha e o relatório de uma pesquisa já executada.
 
 ---
 
-## Antes de gravar
+### 1. Contexto, problema e proposta (0:00 – 0:45)
 
-1. **Deixe uma pesquisa pronta.** Uma busca completa leva cerca de 12 minutos. Grave a execução à parte e acelere no vídeo, ou mostre o resultado de uma pesquisa já feita em `pesquisas/<nome>/`.
-2. **Deixe abertos:**
-   - terminal com o assistente (`academic-metasearch`), com a fonte grande;
-   - VS Code com a árvore do projeto;
-   - `docs/specs/project_spec.md`, `AGENTS.md` e as pastas `.github/skills/` e `.agents/skills/`;
-   - a planilha `resultados_busca.xlsx` e o `auditoria_apis.log` de uma pesquisa;
-   - a aba **Actions** do GitHub com o CI verde.
-3. **Rode `pytest -v` uma vez antes** e deixe a tela final (`225 passed`) pronta para mostrar.
+**Tela:** `README.md`, início.
 
----
-
-## Onde cada exigência da proposta aparece
-
-| Exigência da proposta | Bloco do roteiro |
-| :--- | :--- |
-| Contexto e problema (o "por quê?") | 1 |
-| O que a ferramenta faz, em linhas gerais e específicas | 2 |
-| Como o código e o projeto estão organizados | 3 |
-| Especificação (`docs/specs/project_spec.md`): objetivo, entradas, processamento, saídas, casos de erro e critérios de aceite | 4 |
-| Harness (`AGENTS.md`, limites de escopo, proteção de dados) e skills criadas | 5 |
-| Abordagem de IA (ferramenta vs. componente) | 6 |
-| Qualidade, testes (`tests/`, `pytest`), `README.md`, `requirements.txt` e `manifest.yaml`; verificação do código gerado com IA | 7 |
-| Ética e segurança (LGPD, transparência e limites da automação) | 8 |
-| Dificuldades encontradas no desenvolvimento | 9 |
-| Caso de uso e resultados | 10 |
-
----
-
-## Roteiro
-
-### Bloco 1 — O problema (0:00 – 0:35)
-
-**🖥️ Na tela:** você falando; depois, várias abas do navegador abertas, cada uma com uma base diferente (OpenAlex, BDTD, PubMed...).
-
-**🎙️ Fala:**
-> Imagine que você vai começar uma revisão bibliográfica. Abre uma base, digita a busca, anota os resultados. Depois abre outra, e outra, e outra. Só que cada base entende a busca de um jeito: numa funciona, na outra dá erro, na outra volta zero. No fim, ficam várias planilhas cheias de artigos repetidos e nenhum registro do que deu errado.
+**Fala:**
+> Este é o academic-metasearch, desenvolvido na Trilha de Pesquisa. Na revisão bibliográfica, o pesquisador precisa repetir a mesma busca em várias bases, cada uma com sintaxe e limites próprios, e depois juntar os resultados e remover duplicatas manualmente. Isso consome tempo e deixa pouco registro do processo.
 >
-> Esse é o dia a dia de quem pesquisa, aqui na Unesp e em qualquer universidade. Para resolver esse gargalo, eu criei o **academic-metasearch**, na Trilha de Pesquisa.
+> A proposta é uma ferramenta em Python que faz uma única busca em 18 fontes científicas abertas, gratuitas e sem chave de acesso: 14 bases, como OpenAlex, Crossref e BDTD, e 4 repositórios institucionais, como o da Unesp. Ela ajuda a montar a busca, adapta a consulta a cada base, remove duplicados e entrega uma planilha ordenada por relevância, com um relatório de cada consulta.
 
-### Bloco 2 — A ferramenta em ação (0:35 – 1:30)
+### 2. Organização do projeto (0:45 – 1:05)
 
-**🖥️ Na tela:** o assistente rodando no terminal: escolha do grupo de fontes, nome da pesquisa, Construtor Guiado, pré-visualização, barra de progresso e, no fim, a pasta da pesquisa com a planilha aberta.
+**Tela:** árvore de pastas.
 
-**🎙️ Fala:**
-> O academic-metasearch faz uma busca só em **18 fontes científicas ao mesmo tempo**, todas abertas e gratuitas, sem cadastro nem chave de acesso: bases internacionais, como OpenAlex e PubMed, e brasileiras, como a BDTD e os repositórios da Unesp e da Unicamp.
+**Fala:**
+> O código fica em `src/metasearch`, dividido em módulos: interface com o usuário, montagem e adaptação da busca, um conector por fonte, execução em paralelo, resiliência, pontuação e armazenamento. A documentação fica em `docs`, os testes em `tests`, e cada pesquisa gera sua própria pasta em `pesquisas`.
+
+### 3. Especificação (1:05 – 2:00)
+
+**Tela:** `docs/specs/project_spec.md`.
+
+**Fala:**
+> O desenvolvimento seguiu o Spec-Driven Development: a especificação, em `docs/specs/project_spec.md`, foi escrita antes do código. Ela define o objetivo; as entradas, que são o assistente interativo, a linha de comando ou um arquivo de texto; o processamento, com adaptação por base, consulta em paralelo, pontuação BM25 e deduplicação por DOI e título; e as saídas: planilha Excel e CSV com 10 colunas, relatório de auditoria e um ponto de retomada.
 >
-> Funciona como uma conversa no terminal. Eu escolho as fontes por área, dou um nome à pesquisa, que ganha uma pasta só dela, e o **Construtor Guiado** me ajuda a montar a busca em seis passos: palavras, aspas, exclusões e combinações, com uma revisão de ortografia que não estraga siglas como ETEC.
+> Ela também define os casos de erro, codificados de E01 a E08, como bloqueio do portal, instabilidade de rede e busca sem resultados, que aparecem no relatório com a orientação de como agir. E define os critérios de aceite: nenhuma chave de API, todos os testes aprovados e documentação coerente com o código.
+
+### 4. Harness: AGENTS.md e skills (2:00 – 2:45)
+
+**Tela:** `AGENTS.md`; depois as pastas `.github/skills/` e `.agents/skills/`.
+
+**Fala:**
+> O harness reúne as instruções para os agentes de IA usados no desenvolvimento. O `AGENTS.md` limita o escopo: apenas fontes abertas, gratuitas e sem chave, núcleo genérico separado do tema da pesquisa e alinhamento com a especificação. E define as regras de proteção de dados: nenhum segredo no código, logs sanitizados, coleta restrita a metadados bibliográficos públicos, conforme a LGPD, e respeito ao limite de requisições de cada fonte.
 >
-> Antes de disparar, vejo como cada base vai receber a busca. No final, recebo uma **planilha do Excel**, sem repetidos e ordenada por relevância, e um **relatório** do que aconteceu em cada base.
+> Criei sete skills, que são procedimentos para tarefas recorrentes. Três de engenharia: adicionar conectores, integrar perfis temáticos e escrever testes offline. Quatro operacionais: registrar conectores no catálogo, resiliência e diagnóstico de erros, verificação de coerência entre código e documentação, e modos de busca.
 
-### Bloco 3 — Como o projeto está organizado (1:30 – 2:05)
+### 5. Abordagem de IA (2:45 – 3:10)
 
-**🖥️ Na tela:** VS Code com a árvore de pastas; passe o cursor por `src/metasearch/`, `connectors/`, `tests/` e `docs/`.
+**Tela:** `README.md`, seção "Abordagem de IA".
 
-**🎙️ Fala:**
-> Por dentro, o projeto é em Python e funciona como uma linha de montagem: uma parte conversa com você, outra adapta a busca ao "idioma" de cada base, cada base tem o seu conector, todos com as mesmas regras, um maestro dispara tudo em paralelo e, no fim, os artigos recebem nota, os repetidos saem e a planilha é salva. Ao redor ficam a documentação, os testes e a pasta de cada pesquisa. E o motor serve para qualquer área: o tema vem da pesquisa, não do código.
+**Fala:**
+> A IA foi usada como ferramenta de desenvolvimento: no planejamento dos módulos, na geração e refatoração de código, na geração de testes e no diagnóstico de falhas. Ela não é componente da solução: não há modelo de linguagem nem treinamento, portanto não há base de treino, hiperparâmetros ou particionamento. A relevância é calculada pelo BM25, um algoritmo estatístico determinístico.
 
-### Bloco 4 — A especificação (2:05 – 3:20)
+### 6. Qualidade, testes e reprodutibilidade (3:10 – 3:35)
 
-**🖥️ Na tela:** `docs/specs/project_spec.md`, rolando pelas seções; ao falar dos erros, mostre o fim do `auditoria_apis.log` com a seção "Diagnóstico e como agir".
+**Tela:** `pytest -v` terminando em `225 passed`; depois `README.md`, `requirements.txt` e `manifest.yaml`.
 
-**🎙️ Fala:**
-> Antes de programar, eu escrevi a **especificação**, o `project_spec.md`. Isso é o **Spec-Driven Development**: como a planta de uma casa, ela diz o que a ferramenta precisa fazer antes de o código existir.
->
-> Ela define o **objetivo**; as **entradas**: o assistente, a linha de comando ou um arquivo de texto; o **processamento**: adaptar a busca, consultar em paralelo, dar nota e tirar duplicados por DOI e título; e as **saídas**: planilha de 10 colunas, CSV, relatório e um ponto de retomada.
->
-> Ela prevê também os **casos de erro**, que viraram códigos de **E01 a E08**, como as luzes do painel de um carro. O portal bloqueou achando que era robô? É o E01: a base é pausada para não travar as outras. A base está lenta? É o E03: a ferramenta tenta de novo e segue. A busca voltou vazia? É o E08, com uma dica para afrouxar. Cada código sai no fim do relatório, dizendo o que fazer.
->
-> E ela fecha com os **critérios de aceite**: nenhuma chave de acesso, todos os testes aprovados e documentação fiel ao código.
+**Fala:**
+> Para validar o código gerado com IA, há 225 testes unitários em `tests`, executados com `pytest`, com dados sintéticos e sem acesso à internet. A cada alteração, eles rodam automaticamente no GitHub Actions. O `README.md` traz as instruções de instalação e uso, as dependências estão no `requirements.txt` e o `manifest.yaml` descreve versão, entradas, saídas e fontes.
 
-### Bloco 5 — Harness: AGENTS.md e skills (3:20 – 4:25)
+### 7. Ética e segurança (3:35 – 4:05)
 
-**🖥️ Na tela:** `AGENTS.md`, seção por seção; depois as pastas `.github/skills/` e `.agents/skills/` abertas.
+**Tela:** `.gitignore` e `.env.example`.
 
-**🎙️ Fala:**
-> No desenvolvimento, eu usei assistentes de IA. Para eles não saírem do trilho, criei o **harness**, como a rédea de um cavalo. O centro dele é o **AGENTS.md**, um regulamento que todo assistente segue dentro do projeto.
->
-> Ele **limita o escopo**: só fontes abertas, gratuitas e sem chave, motor separado do tema e tudo alinhado à especificação. Ele **protege os dados**: nenhuma senha no código, mensagens de erro limpas, só dados bibliográficos públicos, como pede a LGPD, e respeito às bases, com intervalo entre as consultas. E exige **testes que rodam sem internet**.
->
-> Junto com ele, criei **sete skills**, receitas prontas para tarefas que se repetem. Três de engenharia: adicionar um repositório, ligar um perfil temático sem mexer no motor e escrever testes com dados fictícios. Quatro de operação: cadastrar um conector, proteger contra bloqueios e diagnosticar erros, conferir se código e documentação batem, e orientar os modos de busca.
+**Fala:**
+> O repositório não contém dados sensíveis: só são coletados metadados bibliográficos públicos, as pesquisas e configurações locais ficam fora do Git, não há chaves no código e o e-mail opcional é mascarado nos logs. Quanto à transparência, o `README.md` documenta o uso de IA e os limites da automação: a pontuação apoia a triagem, mas não substitui a leitura do pesquisador, e a cobertura depende das fontes consultadas.
 
-### Bloco 6 — Abordagem de IA (4:25 – 5:00)
+### 8. Caso de uso, resultados e dificuldades (4:05 – 4:35)
 
-**🖥️ Na tela:** `README.md`, seção "Abordagem de IA (Ferramenta vs. Componente)".
+**Tela:** a planilha `resultados_busca.xlsx` e o resumo do `auditoria_apis.log`.
 
-**🎙️ Fala:**
-> A IA entrou como **ferramenta de desenvolvimento**: para planejar os módulos, escrever e reorganizar o código, gerar testes e diagnosticar falhas reais, sempre guiada pela especificação e pelo AGENTS.md.
->
-> **Dentro da ferramenta não há IA generativa** nem modelo treinado; por isso não há base de treino, hiperparâmetros nem divisão em treino, validação e teste. A nota de relevância vem do **BM25**, uma fórmula estatística clássica de busca. A única ajuda externa de linguagem é a revisão ortográfica do LanguageTool, um serviço público que só sugere: quem decide é o pesquisador.
-
-### Bloco 7 — Qualidade, testes e reprodutibilidade (5:00 – 5:45)
-
-**🖥️ Na tela:** terminal com `pytest -v` terminando em `225 passed`; depois a aba Actions do GitHub verde; por fim `README.md`, `requirements.txt` e `manifest.yaml`.
-
-**🎙️ Fala:**
-> Para verificar o código gerado com IA, nada entra sem passar nos testes: são **225 testes automáticos** na pasta `tests`, rodando com `pytest` e dados fictícios, **sem acessar a internet**, como um simulador de voo. Todo conector passa pelo mesmo teste de regras. Quando reorganizei as partes maiores do código, comparei a versão antiga e a nova em **10 mil simulações de uso**, com respostas idênticas. E, a cada mudança, o GitHub roda os testes sozinho no Linux e no Windows.
->
-> Para reproduzir, o `README.md` explica a instalação, as dependências estão no `requirements.txt` e o `manifest.yaml` resume a versão, as entradas, as saídas e as fontes.
-
-### Bloco 8 — Ética e segurança (5:45 – 6:20)
-
-**🖥️ Na tela:** `.gitignore` e `.env.example`; depois uma linha do `auditoria_apis.log` com o e-mail mascarado (`***@***`).
-
-**🎙️ Fala:**
-> A ferramenta só coleta **dados bibliográficos públicos**: título, resumo, autores, revista, ano e link. Pesquisas, resultados e configurações pessoais ficam fora do GitHub, o e-mail é opcional e sai **mascarado** no relatório, não há senha no código e os arquivos vindos das bases são lidos com proteção contra conteúdo malicioso.
->
-> E eu sou transparente sobre os **limites**: a nota é uma triagem e não substitui a leitura, cada base entrega só a primeira página de resultados e a cobertura depende das próprias bases.
-
-### Bloco 9 — Dificuldades encontradas (6:20 – 6:40)
-
-**🖥️ Na tela:** `docs/GUIA_E_CASO_DE_USO.md`, tabela "Dificuldades reais encontradas".
-
-**🎙️ Fala:**
-> No caminho, houve dificuldades reais: portais que bloqueavam a busca achando que era um robô, uma API que saiu do ar, conexões lentas e um corretor que trocava a sigla ETEC por "etc.". Cada problema virou uma solução: detector de bloqueio, catálogo só com fontes testadas e proteção de siglas.
-
-### Bloco 10 — Caso de uso e resultados (6:40 – 7:10)
-
-**🖥️ Na tela:** a planilha `resultados_busca.xlsx` da pesquisa de exemplo e o resumo final do `auditoria_apis.log`.
-
-**🎙️ Fala:**
-> Para testar de verdade, fiz uma pesquisa sobre **inovação em defesa**: 9 bases e 52 buscas, 26 em português e 26 em inglês. Em menos de 12 minutos, chegaram **1.353 registros**. A ferramenta tirou **762 repetidos**, mais da metade, e entregou **591 trabalhos únicos**, ordenados por relevância. Uma das bases ficou lenta no começo, o relatório marcou E03, e ela se recuperou e entregou 310 registros.
-
-### Fechamento (7:10 – 7:25)
-
-**🖥️ Na tela:** a página do repositório no GitHub.
-
-**🎙️ Fala:**
-> Em resumo: uma busca, dezoito fontes abertas, resultado limpo e rastreável. O academic-metasearch transforma dias de trabalho repetitivo em minutos e deixa o pesquisador livre para o que importa: ler e analisar. Obrigado!
-
----
-
-## Se perguntarem (glossário rápido)
-
-| Termo | Em uma frase |
-| :--- | :--- |
-| **API** | Porta de entrada que uma base oferece para programas fazerem buscas automaticamente. |
-| **OAI-PMH** | Padrão usado por repositórios universitários para compartilhar a lista de trabalhos publicados. |
-| **AND / OR / NOT** | Operadores da busca: "e" (os dois termos), "ou" (qualquer um) e "não" (exclui o termo). |
-| **BM25** | Fórmula clássica que dá nota a um texto conforme quantas vezes e onde aparecem as palavras buscadas. |
-| **Deduplicação** | Retirada de registros repetidos, comparando DOI e título. |
-| **Circuit Breaker** | "Disjuntor": pausa uma base que falha seguidamente para ela não atrasar as outras. |
-| **Rate limit** | Intervalo mínimo entre consultas à mesma base, para não sobrecarregá-la. |
-| **Spec-Driven Development** | Escrever primeiro a especificação (o que o sistema deve fazer) e depois programar seguindo ela. |
-| **Harness** | Conjunto de regras e receitas (`AGENTS.md` e skills) que guia os assistentes de IA no projeto. |
-| **Skill** | Receita pronta, passo a passo, para uma tarefa que se repete. |
-| **pytest / dados sintéticos** | Ferramenta de testes automáticos; dados sintéticos são dados fictícios criados só para testar. |
-| **CI (integração contínua)** | O GitHub roda os testes sozinho a cada mudança no projeto. |
-| **LGPD** | Lei Geral de Proteção de Dados: aqui, só metadados públicos e nenhum dado pessoal sensível. |
+**Fala:**
+> No caso de uso, uma pesquisa sobre inovação em defesa, com 9 bases e 52 consultas em português e inglês, levou cerca de 12 minutos e retornou 1.353 registros. Após a deduplicação, restaram 591 trabalhos únicos, uma redução de 56%. As principais dificuldades foram bloqueios anti-robô, APIs descontinuadas, instabilidade de rede e a correção ortográfica alterando siglas, tratadas com detecção de bloqueio, um catálogo de fontes verificadas e proteção de siglas. Obrigado.
