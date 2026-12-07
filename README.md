@@ -121,7 +121,7 @@ academic-metasearch/
 │   ├── pipeline.py                      # Orquestrador multi-thread com barra de progresso
 │   ├── interactive.py                   # Fluxo interativo guiado e pré-visualização
 │   └── connectors/                      # Conectores REST + OAI-PMH; base.py concentra o contrato comum
-└── tests/                               # Suíte de 224 testes unitários offline (pytest)
+└── tests/                               # Suíte de 225 testes unitários offline (pytest)
 ~~~
 
 ---
@@ -167,7 +167,7 @@ mypy
 
 - **Rede bloqueada nos testes:** `tests/conftest.py` faz qualquer teste que tente acessar a internet falhar na hora, garantindo que a suíte nunca dependa das APIs reais.
 - **Integração contínua:** `.github/workflows/ci.yml` roda a suíte no GitHub Actions (Linux com Python 3.11, 3.12 e 3.13, e Windows) e as checagens `ruff` e `mypy` em cada pull request e em cada push na `master`.
-- **Cobertura atual:** `224 passed` validando o contrato comum de todos os conectores (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), XML externo lido com `defusedxml` (bloqueio de *billion laughs* e XXE), cada etapa do assistente e cada passo do Construtor Guiado isoladamente, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
+- **Cobertura atual:** `225 passed` validando o contrato comum de todos os conectores (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), XML externo lido com `defusedxml` (bloqueio de *billion laughs* e XXE), cada etapa do assistente e cada passo do Construtor Guiado isoladamente, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
 
 ---
 

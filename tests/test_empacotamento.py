@@ -33,6 +33,19 @@ def test_versao_tem_fonte_unica_no_pacote():
     assert versao_manifest.group(1) == metasearch.__version__
 
 
+def test_documentos_citam_a_contagem_de_testes_do_manifest():
+    manifest = (RAIZ / "manifest.yaml").read_text(encoding="utf-8")
+    contagem = re.search(r"^\s*test_count:\s*(\d+)", manifest, re.MULTILINE)
+    assert contagem is not None
+    n = contagem.group(1)
+    roteiro = (RAIZ / "docs" / "ROTEIRO_PITCH.md").read_text(encoding="utf-8")
+    readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+    spec = (RAIZ / "docs" / "specs" / "project_spec.md").read_text(encoding="utf-8")
+    assert f"{n} testes" in roteiro and f"{n} passed" in roteiro
+    assert f"{n} passed" in readme and f"{n} testes" in readme
+    assert f"`{n}` testes" in spec
+
+
 def test_dependencias_do_pyproject_e_requirements_estao_alinhadas():
     runtime = {_nome_pacote(d) for d in _pyproject()["project"]["dependencies"]}
     linhas = (RAIZ / "requirements.txt").read_text(encoding="utf-8").splitlines()

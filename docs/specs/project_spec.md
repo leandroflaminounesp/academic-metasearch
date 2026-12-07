@@ -81,7 +81,7 @@ Fornecer uma estação computacional modular e reprodutível para consulta simul
 - Zero chaves de API hardcoded ou exigidas.
 - 100% da suíte `pytest` aprovada offline via mocks e dados sintéticos.
 - Consistência entre código, `README.md`, `manifest.yaml` e `project_spec.md` (`18` fontes ativas + `3` legadas).
-- Suíte offline `pytest -v` 100% aprovada (`224` testes), com acesso à rede bloqueado durante os testes (`tests/conftest.py`).
+- Suíte offline `pytest -v` 100% aprovada (`225` testes), com acesso à rede bloqueado durante os testes (`tests/conftest.py`).
 - Todo conector de busca cumpre o contrato comum de `connectors/base.py` (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), verificado para todas as fontes do catálogo em `tests/test_contrato_conectores.py`.
 - XML vindo de fontes externas é sempre lido com `defusedxml` (nunca com `xml.etree` direto).
 - Integração contínua (`.github/workflows/ci.yml`) aprovada: `pytest` em Linux (Python 3.11–3.13) e Windows, `ruff check .` e `mypy`.
