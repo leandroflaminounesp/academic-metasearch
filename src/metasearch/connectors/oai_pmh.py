@@ -1,12 +1,25 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List
 import time
-import xml.etree.ElementTree as ET
 
 from metasearch.config import Settings
+from metasearch.connectors.base import ConsultaFonte, RegistroBruto, ler_xml
 from metasearch.loaders import DomainProfile, OaiEndpoint
-from metasearch.resilience import ResilienceManager, requisicao_resiliente
-from metasearch.scoring import avaliar_e_formatar_registro
+from metasearch.resilience import ResilienceManager, descrever_excecao
+
+_NS = {"oai": "http://www.openarchives.org/OAI/2.0/", "dc": "http://purl.org/dc/elements/1.1/"}
+
+
+def _mapear_registro(rec: Any, endpoint: OaiEndpoint) -> RegistroBruto:
+    ids = [i.text for i in rec.findall(".//dc:identifier", _NS) if i.text]
+    return RegistroBruto(
+        titulo=rec.findtext(".//dc:title", "", _NS),
+        resumo=rec.findtext(".//dc:description", "", _NS),
+        autores="; ".join(c.text for c in rec.findall(".//dc:creator", _NS) if c.text),
+        local=endpoint.codigo,
+        ano=(rec.findtext(".//dc:date", "", _NS) or "")[:4],
+        url=next((i for i in ids if i.startswith("http")), endpoint.url),
+    )
 
 
 def _coletar_um_endpoint_oai(
@@ -16,53 +29,39 @@ def _coletar_um_endpoint_oai(
     profile: DomainProfile,
     termos_globais: List[str],
 ) -> List[Dict[str, Any]]:
-    resultados: List[Dict[str, Any]] = []
-    ns = {"oai": "http://www.openarchives.org/OAI/2.0/", "dc": "http://purl.org/dc/elements/1.1/"}
-    t0 = time.time()
+    """Colheita de um repositório: Identify (aborta cedo se falhar, E06) e ListRecords.
+
+    Diferente das buscas por query, cada repositório é colhido uma única vez por execução; por isso não
+    passa pelo Circuit Breaker nem pelo rate limit por API, apenas por uma pausa entre as duas etapas.
+    """
+    consulta = ConsultaFonte(
+        nome_api=endpoint.codigo,
+        query="OAI_PMH:ListRecords",
+        settings=settings,
+        resilience=resilience,
+        profile=profile,
+        termos_query=termos_globais,
+    )
     delay_oai = settings.delays.get("oai", 1.0)
     try:
-        resp_id = requisicao_resiliente(
-            endpoint.url,
-            params={"verb": "Identify"},
-            headers={"User-Agent": settings.user_agent},
-            timeout=settings.timeout_oai,
-        )
+        resp_id = consulta.get(endpoint.url, params={"verb": "Identify"}, timeout=settings.timeout_oai)
         if resp_id.status_code != 200 or ("<Identify" not in resp_id.text and "<OAI-PMH" not in resp_id.text):
-            resilience.registrar_log("AVISO", endpoint.codigo, "OAI_PMH:Identify", resp_id.status_code, 0, "Identify falhou", time.time() - t0)
+            consulta.registrar("AVISO", resp_id.status_code, 0, "Identify falhou", query="OAI_PMH:Identify")
             return []
 
         if delay_oai > 0:
             time.sleep(min(delay_oai, 1.0))
 
-        resp = requisicao_resiliente(
-            endpoint.url,
-            params={"verb": "ListRecords", "metadataPrefix": "oai_dc"},
-            headers={"User-Agent": settings.user_agent},
-            timeout=settings.timeout_oai,
-        )
+        resp = consulta.get(endpoint.url, params={"verb": "ListRecords", "metadataPrefix": "oai_dc"}, timeout=settings.timeout_oai)
         if resp.status_code == 200 and "<ListRecords" in resp.text:
-            root = ET.fromstring(resp.text)
-            records = root.findall(".//oai:record", ns)
+            records = ler_xml(resp.text).findall(".//oai:record", _NS)
+            min_score_oai = max(settings.score_minimo, 0.5) if termos_globais else settings.score_minimo
             for rec in records:
-                titulo = rec.findtext(".//dc:title", "", ns)
-                resumo = rec.findtext(".//dc:description", "", ns)
-                autores = [c.text for c in rec.findall(".//dc:creator", ns) if c.text]
-                autores_str = "; ".join(autores)
-                ano = (rec.findtext(".//dc:date", "", ns) or "")[:4]
-                ids = [i.text for i in rec.findall(".//dc:identifier", ns) if i.text]
-                link = next((i for i in ids if i.startswith("http")), endpoint.url)
-                min_score_oai = max(settings.score_minimo, 0.5) if termos_globais else settings.score_minimo
-                resultados.extend(
-                    avaliar_e_formatar_registro(
-                        titulo, resumo, autores_str, endpoint.codigo, ano, link,
-                        fonte_api=f"OAI:{endpoint.codigo}", termos_query=termos_globais,
-                        profile=profile, score_minimo=min_score_oai,
-                    )
-                )
-            resilience.registrar_log("SUCESSO", endpoint.codigo, "OAI_PMH:ListRecords", 200, len(resultados), f"XML={len(records)}", time.time() - t0)
-    except Exception as exc:
-        resilience.registrar_log("AVISO", endpoint.codigo, "OAI_PMH:ListRecords", "TIMEOUT/ERR", 0, str(exc), time.time() - t0)
-    return resultados
+                consulta.adicionar(_mapear_registro(rec, endpoint), score_minimo=min_score_oai, fonte_api=f"OAI:{endpoint.codigo}")
+            consulta.registrar_sucesso(200, f"XML={len(records)}")
+    except Exception as exc:  # noqa: BLE001 - isola o repositório com falha; os demais seguem em paralelo
+        consulta.registrar("AVISO", "TIMEOUT/ERR", 0, descrever_excecao(exc))
+    return consulta.resultados
 
 
 def coletar_lote_oai_pmh_paralelo(

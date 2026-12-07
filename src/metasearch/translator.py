@@ -1,8 +1,17 @@
 from difflib import SequenceMatcher
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 import re
-import urllib.parse
+import unicodedata
+
 import requests
+
+from metasearch.config import USER_AGENT_PADRAO
+
+_HEADERS = {"User-Agent": USER_AGENT_PADRAO}
+
+# Apenas serviços com API pública documentada, gratuita e sem chave (AGENTS.md §2). Endpoints internos
+# ou não oficiais de terceiros (ex.: Google "gtx", espelhos Lingva) não são usados: podem ser bloqueados
+# sem aviso e contrariar termos de uso.
 
 
 def _preservar_siglas_na_traducao(original: str, traduzido: str) -> str:
@@ -30,7 +39,7 @@ def _consultar_wikipedia_conceito(texto: str, timeout: float = 4.0) -> str:
         return ""
     limpo_sem_sigla = re.sub(r"\s*\([A-Z]{2,}\)\s*$", "", limpo).strip() or limpo
     url = "https://pt.wikipedia.org/w/api.php"
-    params = {
+    params: Dict[str, Any] = {
         "action": "query",
         "generator": "search",
         "gsrsearch": limpo_sem_sigla,
@@ -39,8 +48,7 @@ def _consultar_wikipedia_conceito(texto: str, timeout: float = 4.0) -> str:
         "lllang": "en",
         "format": "json",
     }
-    headers = {"User-Agent": "AcademicMetasearch/1.4"}
-    resp = requests.get(url, params=params, headers=headers, timeout=timeout)
+    resp = requests.get(url, params=params, headers=_HEADERS, timeout=timeout)
     if resp.status_code != 200:
         return ""
     pages = ((resp.json() or {}).get("query") or {}).get("pages") or {}
@@ -61,7 +69,7 @@ def _consultar_wikipedia_conceito(texto: str, timeout: float = 4.0) -> str:
 
 def _traduzir_mymemory(texto: str, timeout: float = 4.0) -> str:
     url = "https://api.mymemory.translated.net/get"
-    resp = requests.get(url, params={"q": texto, "langpair": "pt|en"}, timeout=timeout)
+    resp = requests.get(url, params={"q": texto, "langpair": "pt|en"}, headers=_HEADERS, timeout=timeout)
     if resp.status_code == 200:
         trad = ((resp.json() or {}).get("responseData") or {}).get("translatedText") or ""
         trad = trad.strip()
@@ -70,34 +78,10 @@ def _traduzir_mymemory(texto: str, timeout: float = 4.0) -> str:
     return ""
 
 
-def _traduzir_google_publico(texto: str, timeout: float = 4.0) -> str:
-    url = "https://translate.googleapis.com/translate_a/single"
-    params = {"client": "gtx", "sl": "pt", "tl": "en", "dt": "t", "q": texto}
-    resp = requests.get(url, params=params, timeout=timeout)
-    if resp.status_code == 200:
-        dados = resp.json()
-        if isinstance(dados, list) and dados and isinstance(dados[0], list):
-            partes = [seg[0] for seg in dados[0] if isinstance(seg, list) and seg and seg[0]]
-            trad = "".join(partes).strip()
-            if trad:
-                return trad
-    return ""
-
-
-def _traduzir_lingva(texto: str, timeout: float = 4.0) -> str:
-    encoded = urllib.parse.quote(texto, safe="")
-    url = f"https://lingva.ml/api/v1/pt/en/{encoded}"
-    resp = requests.get(url, timeout=timeout)
-    if resp.status_code == 200:
-        trad = ((resp.json() or {}).get("translation") or "").strip()
-        if trad:
-            return trad
-    return ""
-
-
 def traduzir_pt_para_en(texto: str, timeout: float = 4.0) -> Tuple[str, str]:
     """
-    Traduz um termo do português para o inglês usando APIs públicas gratuitas em cascata.
+    Traduz um termo do português para o inglês usando APIs públicas documentadas em cascata:
+    MyMemory (tradução literal) -> Wikipédia interwiki (conceito equivalente).
     Retorna (texto_traduzido, nome_provedor). Se todas falharem, retorna (texto, 'manual').
     """
     limpo = (texto or "").strip()
@@ -106,8 +90,7 @@ def traduzir_pt_para_en(texto: str, timeout: float = 4.0) -> Tuple[str, str]:
 
     provedores = (
         ("MyMemory", _traduzir_mymemory),
-        ("GoogleTranslate", _traduzir_google_publico),
-        ("Lingva", _traduzir_lingva),
+        ("WikipediaConceito", _consultar_wikipedia_conceito),
     )
     for nome, fn in provedores:
         try:
@@ -121,8 +104,8 @@ def traduzir_pt_para_en(texto: str, timeout: float = 4.0) -> Tuple[str, str]:
 
 def sugerir_traducoes_cientificas(texto: str, timeout: float = 4.0) -> List[Tuple[str, str]]:
     """
-    Consulta múltiplos provedores públicos e ligação conceitual da Wikipédia em ordem de precisão científica:
-    WikipediaConceito -> GoogleTranslate -> Lingva -> MyMemory (evita depender só de tradução literal).
+    Consulta provedores públicos documentados em ordem de precisão científica:
+    WikipediaConceito (termo consolidado) -> MyMemory (tradução literal), evitando depender só da literal.
     Retorna lista deduplicada [(sugestao, provedor), ...].
     """
     limpo = (texto or "").strip()
@@ -131,8 +114,6 @@ def sugerir_traducoes_cientificas(texto: str, timeout: float = 4.0) -> List[Tupl
 
     provedores = (
         ("WikipediaConceito", _consultar_wikipedia_conceito),
-        ("GoogleTranslate", _traduzir_google_publico),
-        ("Lingva", _traduzir_lingva),
         ("MyMemory", _traduzir_mymemory),
     )
     opcoes: List[Tuple[str, str]] = []
@@ -173,7 +154,6 @@ def traduzir_lista_termos(termos: List[str], timeout: float = 4.0) -> List[Tuple
 
 
 def _sem_acentos_lt(texto: str) -> str:
-    import unicodedata
     return "".join(
         c for c in unicodedata.normalize("NFKD", texto or "")
         if not unicodedata.combining(c)
@@ -185,6 +165,8 @@ def _escolher_sugestao_ortografica(trecho_orig: str, repls: List[Dict[str, str]]
     Seleciona a melhor correção de acentuação/digitação, descartando trocas
     puramente de maiúscula/minúscula e preservando a caixa inicial do usuário.
     """
+    if not trecho_orig:
+        return ""
     orig_sem_ac = _sem_acentos_lt(trecho_orig).lower()
     cands_validos: List[str] = []
     for r in repls:
@@ -233,6 +215,7 @@ def verificar_ortografia_termos(
                 "language": "pt-BR",
                 "disabledRules": "UPPERCASE_SENTENCE_START,WHITESPACE_RULE",
             },
+            headers=_HEADERS,
             timeout=timeout,
         )
         if resp.status_code != 200:

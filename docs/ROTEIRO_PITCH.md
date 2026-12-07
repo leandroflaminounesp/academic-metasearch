@@ -36,7 +36,7 @@ Guia estruturado para apresentação técnica e demonstração funcional do `aca
 
 ## 5. Qualidade, Testes, Ética e Segurança — *~1 min*
 
-- **Reprodutibilidade:** `requirements.txt` enxuto, `.gitignore` higienizando o repositório, `manifest.yaml` alinhado (`1.4.0`) e **71 testes unitários offline** (`pytest -v` com `unittest.mock` e dados sintéticos).
+- **Reprodutibilidade:** instalação com `pip install -e .` (`pyproject.toml`), `.gitignore` higienizando o repositório, `manifest.yaml` alinhado (`1.5.0`), **224 testes unitários offline** (`pytest -v` com `unittest.mock`, dados sintéticos e rede bloqueada) e integração contínua no GitHub Actions.
 - **Ética e segurança:** zero segredos hardcoded, coleta restrita a metadados bibliográficos públicos (LGPD), sanitização automática de logs, rate limit/Circuit Breaker e transparência explícita sobre limites da automação.
 
 ---

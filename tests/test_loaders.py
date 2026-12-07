@@ -122,6 +122,7 @@ def test_cli_gerar_txt_end_to_end(tmp_path):
         cwd=raiz,
         capture_output=True,
         text=True,
+        encoding="utf-8",  # a CLI força UTF-8 no Windows; o teste lê a saída no mesmo encoding
         check=True,
     )
     assert destino.exists()

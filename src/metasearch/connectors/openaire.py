@@ -1,10 +1,9 @@
-from typing import Any, Dict, List
-import time
+from typing import Any, Dict, List, Optional
 
 from metasearch.config import Settings
+from metasearch.connectors.base import FonteRest, RegistroBruto, consultar_fonte_rest
 from metasearch.loaders import DomainProfile, limpar_query_para_busca_livre
-from metasearch.resilience import ResilienceManager, requisicao_resiliente
-from metasearch.scoring import avaliar_e_formatar_registro
+from metasearch.resilience import ResilienceManager
 
 NOME_API = "07.OPENAIRE"
 
@@ -21,6 +20,68 @@ def _extrair_texto_oaf(campo: Any) -> str:
     return str(campo).strip()
 
 
+def _como_lista(valor: Any) -> List[Any]:
+    """O formato OAF devolve um objeto quando há um único elemento e uma lista quando há vários."""
+    return [valor] if isinstance(valor, dict) else valor
+
+
+def _extrair_resultados(payload: Any) -> List[Any]:
+    results_box = ((payload or {}).get("response") or {}).get("results") or {}
+    return _como_lista(results_box.get("result") or [])
+
+
+def _primeiro_link(entity: Dict[str, Any]) -> str:
+    for inst in _como_lista((entity.get("children") or {}).get("instance") or []):
+        if not isinstance(inst, dict):
+            continue
+        for w in _como_lista(inst.get("webresource") or []):
+            u = _extrair_texto_oaf(w.get("url")) if isinstance(w, dict) else ""
+            if u:
+                return u
+    return ""
+
+
+def _mapear_item(item: Any) -> Optional[RegistroBruto]:
+    if not isinstance(item, dict):
+        return None
+    entity = ((item.get("metadata") or {}).get("oaf:entity") or {}).get("oaf:result") or {}
+    if not isinstance(entity, dict) or not entity:
+        return None
+
+    tn = entity.get("title")
+    titulo = _extrair_texto_oaf(tn[0]) if isinstance(tn, list) and tn else _extrair_texto_oaf(tn)
+
+    cn = entity.get("creator") or []
+    if not isinstance(cn, list):
+        cn = [cn]
+    autores_limpos = [_extrair_texto_oaf(c) for c in cn if c is not None]
+
+    dt = entity.get("dateofacceptance") or {}
+    if isinstance(dt, list):
+        dt = dt[0] if dt else {}
+
+    return RegistroBruto(
+        titulo=titulo,
+        resumo=_extrair_texto_oaf(entity.get("description")),
+        autores="; ".join(a for a in autores_limpos if a),
+        local="OpenAIRE Graph",
+        ano=_extrair_texto_oaf(dt)[:4],
+        url=_primeiro_link(entity),
+    )
+
+
+FONTE = FonteRest(
+    nome_api=NOME_API,
+    url="https://api.openaire.eu/search/publications",
+    delay_key="openaire",
+    delay_padrao=0.5,
+    headers_extra={"Accept": "application/json"},
+    extrair_itens=_extrair_resultados,
+    mapear_item=_mapear_item,
+    nivel_falha_http="AVISO",
+)
+
+
 def consultar_openaire(
     query: str,
     settings: Settings,
@@ -29,80 +90,6 @@ def consultar_openaire(
     termos_query: List[str],
     page_size: int = 15,
 ) -> List[Dict[str, Any]]:
-    if not resilience.deve_executar_api(NOME_API):
-        return []
-    resilience.respeitar_rate_limit(NOME_API, settings.delays.get("openaire", 0.5))
-
-    resultados: List[Dict[str, Any]] = []
-    t0 = time.time()
-    url = "https://api.openaire.eu/search/publications"
     query_livre = limpar_query_para_busca_livre(query) or query
     params = {"keywords": query_livre, "size": page_size, "format": "json"}
-    headers = {"User-Agent": settings.user_agent, "Accept": "application/json"}
-
-    try:
-        resp = requisicao_resiliente(url, params=params, headers=headers, timeout=settings.timeout_padrao)
-        if resp.status_code == 200:
-            payload = resp.json() or {}
-            results_box = (payload.get("response") or {}).get("results") or {}
-            results_list = results_box.get("result") or []
-            if isinstance(results_list, dict):
-                results_list = [results_list]
-
-            for item in results_list:
-                if not isinstance(item, dict):
-                    continue
-                entity = ((item.get("metadata") or {}).get("oaf:entity") or {}).get("oaf:result") or {}
-                if not isinstance(entity, dict) or not entity:
-                    continue
-
-                tn = entity.get("title")
-                if isinstance(tn, list) and tn:
-                    titulo = _extrair_texto_oaf(tn[0])
-                else:
-                    titulo = _extrair_texto_oaf(tn)
-
-                resumo = _extrair_texto_oaf(entity.get("description"))
-
-                cn = entity.get("creator") or []
-                if not isinstance(cn, list):
-                    cn = [cn]
-                autores_limpos = [_extrair_texto_oaf(c) for c in cn if c is not None]
-                autores_str = "; ".join(a for a in autores_limpos if a)
-
-                dt = entity.get("dateofacceptance") or {}
-                if isinstance(dt, list):
-                    dt = dt[0] if dt else {}
-                ano = _extrair_texto_oaf(dt)[:4]
-
-                children = (entity.get("children") or {}).get("instance") or []
-                if isinstance(children, dict):
-                    children = [children]
-                link = ""
-                for inst in children:
-                    if not isinstance(inst, dict):
-                        continue
-                    webres = inst.get("webresource") or []
-                    if isinstance(webres, dict):
-                        webres = [webres]
-                    for w in webres:
-                        u = _extrair_texto_oaf(w.get("url")) if isinstance(w, dict) else ""
-                        if u:
-                            link = u
-                            break
-                    if link:
-                        break
-
-                resultados.extend(
-                    avaliar_e_formatar_registro(
-                        titulo, resumo, autores_str, "OpenAIRE Graph", ano, link,
-                        fonte_api=NOME_API, termos_query=termos_query,
-                        profile=profile, score_minimo=settings.score_minimo,
-                    )
-                )
-            resilience.registrar_log("SUCESSO", NOME_API, query, resp.status_code, len(resultados), f"Brutos={len(results_list)}", time.time() - t0)
-        else:
-            resilience.registrar_log("AVISO", NOME_API, query, resp.status_code, 0, resp.text[:100], time.time() - t0)
-    except Exception as exc:
-        resilience.registrar_log("ERRO", NOME_API, query, "EXCECAO", 0, str(exc), time.time() - t0)
-    return resultados
+    return consultar_fonte_rest(FONTE, query, settings, resilience, profile, termos_query, params)

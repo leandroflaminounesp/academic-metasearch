@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "academic-metasearch"
+dynamic = ["version"]
+description = "Motor federado de busca acadêmica multi-base, agnóstico de domínio, com fontes 100% abertas e sem chave de API."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.32.0",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "openpyxl>=3.1.5",
+    "python-dotenv>=1.0.1",
+    "defusedxml>=0.7.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+    "mypy>=1.10.0",
+    "types-requests",
+]
+
+[project.scripts]
+academic-metasearch = "metasearch.cli:main"
+
+[tool.setuptools.dynamic]
+# Fonte única da versão: src/metasearch/__init__.py (manifest.yaml é conferido por teste)
+version = { attr = "metasearch.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+extend-exclude = ["pesquisas", "output"]
+
+[tool.ruff.lint]
+# Erros reais (nomes indefinidos, imports não usados, armadilhas comuns), sem regras só de estilo
+select = ["E4", "E7", "E9", "F", "B", "PLE"]
+
+[tool.mypy]
+files = ["src/metasearch"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*", "openpyxl", "openpyxl.*", "defusedxml", "defusedxml.*"]
+ignore_missing_imports = true

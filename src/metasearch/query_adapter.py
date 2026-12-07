@@ -1,9 +1,8 @@
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 import re
 
 from metasearch.loaders import (
-    QueryItem,
     _remover_clausulas_not,
     extrair_termos_de_query,
     limpar_query_para_busca_livre,

@@ -1,6 +1,6 @@
 # 🔎 Motor Federado de Busca Acadêmica (`academic-metasearch`)
 
-> **Trilha de Pesquisa** · **Versão `1.4.0`** · **100% Fontes Abertas e Gratuitas (Zero Chaves de API)** · **LGPD & Testes Offline**
+> **Trilha de Pesquisa** · **Versão `1.5.0`** · **100% Fontes Abertas e Gratuitas (Zero Chaves de API)** · **LGPD & Testes Offline**
 
 Ferramenta computacional modular em Python para metabusca simultânea em **18 fontes científicas ativas e gratuitas** (14 indexadores REST de busca direta + 4 repositórios universitários e de pesquisa via OAI-PMH, além de 3 conectores legados opcionais via CLI). Equipada com **Construtor Booleano Guiado no terminal**, revisão gramatical, adaptação automática por indexador e exportação estruturada em **Excel (`.xlsx`)**, **CSV**, **SQLite** e **Log de Auditoria**.
 
@@ -34,22 +34,27 @@ Na pesquisa acadêmica — como em revisões bibliográficas, dissertações e l
 ~~~powershell
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -e .
 ~~~
 
 **Linux, macOS ou WSL (Ubuntu):**
 ~~~bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e .
 ~~~
+
+> [!NOTE]
+> `pip install -e .` instala o projeto a partir do `pyproject.toml` em modo editável (os modelos e dados ficam na raiz do repositório) e cria o comando `academic-metasearch`. Para desenvolver e rodar as checagens de qualidade, use `pip install -e ".[dev]"`. A forma antiga (`pip install -r requirements.txt` + `python main.py`) continua funcionando.
 
 ### Passo 2 — Iniciar o Assistente Interativo
 
 Com o ambiente `.venv` ativado na raiz do projeto, execute:
 ~~~bash
-python main.py
+academic-metasearch
 ~~~
+
+(equivalente a `python main.py`)
 
 O assistente verifica automaticamente a conexão (`ONLINE`/`OFFLINE`) e conduz por 5 passos com confirmações obrigatórias (`[Sim (s) / Não (n)]` na linha abaixo), blocos visuais separados (preservando cores ANSI mesmo em linhas longas) e **navegação regressiva inteligente** (retorno imediato `v` ou saltos `v0..v4` com limpeza seletiva de checkpoints):
 
@@ -62,7 +67,7 @@ O assistente verifica automaticamente a conexão (`ONLINE`/`OFFLINE`) e conduz p
 > [!TIP]
 > **Higiene para GitHub:** o arquivo `.gitignore` já protege `.venv/`, `pesquisas/`, `output/`, `.env`, bancos SQLite e logs locais para manter o repositório limpo ao enviar código.
 > [!NOTE]
-> Também há suporte completo via linha de comando (`python main.py --keywords ... --bloco geral --output-dir minha_busca`). Execute `python main.py --help` para ver todas as opções.
+> Também há suporte completo via linha de comando (`academic-metasearch --keywords ... --bloco geral --output-dir minha_busca`, ou `python main.py ...`). Execute `academic-metasearch --help` para ver todas as opções.
 
 ---
 
@@ -86,11 +91,13 @@ O assistente verifica automaticamente a conexão (`ONLINE`/`OFFLINE`) e conduz p
 
 ~~~text
 academic-metasearch/
-├── main.py                              # Ponto de entrada (assistente interativo e CLI)
+├── main.py                              # Atalho de execução sem instalar (chama metasearch.cli)
+├── pyproject.toml                       # Empacotamento, comando `academic-metasearch`, pytest, ruff e mypy
 ├── DESCRITORES_MODELO.txt               # Modelo raiz protegido com referência de limites
 ├── .gitignore                           # Protege .venv/, pesquisas/, output/, .env e caches no Git
-├── manifest.yaml                        # Manifesto de execução e metadados (v1.4.0)
-├── requirements.txt                     # Dependências enxutas
+├── manifest.yaml                        # Manifesto de execução e metadados (v1.5.0)
+├── requirements.txt                     # Dependências enxutas (espelha o pyproject.toml)
+├── .github/workflows/ci.yml             # Integração contínua: pytest (Linux/Windows), ruff e mypy
 ├── AGENTS.md                            # Constituição do Harness (arquitetura, LGPD e testes)
 ├── .github/skills/                      # Skills base de engenharia (OAI, DomainProfile, pytest offline)
 ├── .agents/skills/                      # Skills operacionais (conectores, E01–E08, QA/Spec, modos de busca)
@@ -102,9 +109,10 @@ academic-metasearch/
 │   ├── keywords.example.txt             # Exemplo enxuto de descritores
 │   └── oai_endpoints.example.txt        # Lista configurável de repositórios OAI-PMH
 ├── src/metasearch/
+│   ├── cli.py                           # Linha de comando e entrada do assistente interativo
 │   ├── config.py                        # Timeouts, delays e variáveis de ambiente
 │   ├── loaders.py                       # Leitura .txt (UTF-8/cp1252), validação e modelo
-│   ├── translator.py                    # Revisão PT-BR (LanguageTool) e tradução PT->EN em cascata
+│   ├── translator.py                    # Revisão PT-BR (LanguageTool) e tradução PT->EN (MyMemory/Wikipédia)
 │   ├── query_builder.py                 # Construtor Booleano Guiado com combinatória e esgotamento
 │   ├── query_adapter.py                 # Adaptação de queries e limites por indexador
 │   ├── resilience.py                    # Rede, rate limit, Circuit Breaker, log e diagnósticos E01–E08
@@ -112,8 +120,8 @@ academic-metasearch/
 │   ├── storage.py                       # Deduplicação em SQLite (WAL) e exportação CSV/XLSX
 │   ├── pipeline.py                      # Orquestrador multi-thread com barra de progresso
 │   ├── interactive.py                   # Fluxo interativo guiado e pré-visualização
-│   └── connectors/                      # Conectores REST isolados + módulo OAI-PMH paralelo
-└── tests/                               # Suíte de 71 testes unitários offline (pytest)
+│   └── connectors/                      # Conectores REST + OAI-PMH; base.py concentra o contrato comum
+└── tests/                               # Suíte de 224 testes unitários offline (pytest)
 ~~~
 
 ---
@@ -151,10 +159,15 @@ Ao final de cada levantamento, o sistema entrega uma pasta limpa e isolada conte
 Toda a validação do motor é executada **100% offline** via mocks HTTP e dados sintéticos:
 
 ~~~bash
+pip install -e ".[dev]"
 pytest -v
+ruff check .
+mypy
 ~~~
 
-- **Cobertura atual:** `71 passed` validando conectores, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
+- **Rede bloqueada nos testes:** `tests/conftest.py` faz qualquer teste que tente acessar a internet falhar na hora, garantindo que a suíte nunca dependa das APIs reais.
+- **Integração contínua:** `.github/workflows/ci.yml` roda a suíte no GitHub Actions (Linux com Python 3.11, 3.12 e 3.13, e Windows) e as checagens `ruff` e `mypy` em cada pull request e em cada push na `master`.
+- **Cobertura atual:** `224 passed` validando o contrato comum de todos os conectores (Circuit Breaker, rate limit, `User-Agent` e isolamento de falhas), XML externo lido com `defusedxml` (bloqueio de *billion laughs* e XXE), cada etapa do assistente e cada passo do Construtor Guiado isoladamente, adaptação por indexador (sem jargões ou `NOT` quando ausente), deduplicação híbrida em SQLite, sanitização de Excel/logs, Circuit Breaker anti-bot, proteção de siglas (`ETEC`) e minúsculas no LanguageTool, filtro `NOT`, navegação regressiva com limpeza de checkpoints, preservação de cores ANSI em quadros e fluxo interativo completo.
 
 ---
 
@@ -173,8 +186,8 @@ Em tempo de execução, **o software não executa LLMs generativos nem realizou 
 
 - **Montagem e adaptação de queries (`query_builder.py`, `query_adapter.py`):** lógica determinística e análise combinatória.
 - **Pontuação e ranqueamento (`scoring.py`):** algoritmo lexical **BM25** clássico com normalização de acentos e filtro local `NOT`.
-- **Deduplicação híbrida (`storage.py`):** correspondência por DOI normalizado, título principal sem subtítulo e similaridade estrutural (`SequenceMatcher`) em SQLite.
-- **Apoio linguístico comparativo opcional (`translator.py`):** apenas nas etapas opcionais de ortografia PT-BR e tradução PT→EN do Construtor Guiado, consulta APIs públicas gratuitas sem chave (**LanguageTool**, **Wikipédia conceitual**, **Google público**, **Lingva** e **MyMemory**), exibindo alternativas para escolha ou união `OR` pelo pesquisador.
+- **Deduplicação híbrida (`storage.py`):** correspondência por DOI normalizado, título com e sem subtítulo e similaridade estrutural (`SequenceMatcher`, com pré-filtro vetorizado) em SQLite, sem fundir trabalhos com subtítulos diferentes ou autoria conflitante.
+- **Apoio linguístico comparativo opcional (`translator.py`):** apenas nas etapas opcionais de ortografia PT-BR e tradução PT→EN do Construtor Guiado, consulta apenas APIs públicas, gratuitas, sem chave e com documentação oficial (**LanguageTool**, **Wikipédia conceitual** e **MyMemory**), exibindo alternativas para escolha ou união `OR` pelo pesquisador.
 
 ---
 

@@ -1,6 +1,6 @@
 project:
   name: academic-metasearch-engine
-  version: "1.4.0"
+  version: "1.5.0"
   track: "Trilha de Pesquisa"
   description: >
     Motor federado de busca acadêmica multi-base com suporte a 18 fontes ativas
@@ -13,6 +13,8 @@ project:
 
 execution:
   entrypoint: "main.py"
+  console_script: "academic-metasearch"
+  packaging: "pyproject.toml"
   python_min_version: "3.11"
   default_inputs:
     keywords_file: "DESCRITORES_MODELO.txt"
@@ -48,6 +50,9 @@ connectors:
 quality:
   test_runner: "pytest"
   test_directory: "tests/"
-  test_count: 71
+  test_count: 224
   network_in_tests: false
+  network_guard: "tests/conftest.py bloqueia socket e requests durante os testes"
+  ci: ".github/workflows/ci.yml (pytest em Linux 3.11-3.13 e Windows; ruff; mypy)"
+  safe_xml: "defusedxml em todo XML vindo de fontes externas"
   git_hygiene: ".gitignore protege .venv/, pesquisas/, output/ e .env"

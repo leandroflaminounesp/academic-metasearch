@@ -1,39 +1,115 @@
-import socket
-import urllib3.util.connection as urllib3_cn
-urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 from collections import defaultdict
+from itertools import count
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from types import TracebackType
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple, Type
+from urllib.parse import urlsplit
 import logging
 import re
+import socket
 import threading
 import time
+
 import requests
 import urllib3
+import urllib3.util.connection as urllib3_cn
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+from metasearch.config import USER_AGENT_PADRAO
 
 CODIGOS_FATAIS: Set[int] = {401, 402, 403, 404}
 LIMITE_FALHAS_TRANSITORIAS: int = 6
 
+MARCADORES_ANTIBOT: Tuple[str, ...] = (
+    "establishing a secure connection",
+    "anubis",
+    "not a bot",
+    "just a moment",
+    "cloudflare",
+)
+
+_RE_PARAM_SENSIVEL = re.compile(r"(api_key|x-api-key|mailto|email)=([^&\s'\"]+)", re.IGNORECASE)
+_RE_BEARER = re.compile(r"(Bearer)\s+[^\s]+", re.IGNORECASE)
+_RE_EMAIL = re.compile(r"[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE)
+
+# Gatilhos dos diagnósticos E01..E08 (docs/specs/project_spec.md), comparados com o detalhe
+# já sanitizado e em minúsculas. Códigos HTTP são comparados por igualdade exata.
+_GATILHOS_E01 = ("anti-bot", "cloudflare", "anubis", "next.js", "<html", "<!doctype")
+_GATILHOS_E02 = ("too many requests",)
+_GATILHOS_E03 = (
+    "timeout",
+    "timed out",
+    "connectionerror",
+    "max retries",
+    "sslerror",
+    "name resolution",
+    "connection aborted",
+    "connection reset",
+    "remote end closed",
+)
+_GATILHOS_E06 = ("identify falhou",)
+_GATILHOS_E07 = (
+    "jsondecodeerror",
+    "expecting value",
+    "parseerror",
+    "not well-formed",
+    "entitiesforbidden",  # XML recusado pela proteção defusedxml (entidades/XXE)
+    "externalreferenceforbidden",
+    "dtdforbidden",
+    "syntax error",
+    "unicodedecodeerror",
+    "invalid control character",
+    "keyerror",
+    "typeerror",
+    "attributeerror",
+    "indexerror",
+)
+
+_SEQ_LOGGER = count(1)
+
+
+def configurar_rede_padrao() -> None:
+    """
+    Política de rede da CLI, aplicada explicitamente em `main.py` (e não na importação do módulo):
+    força IPv4 (alguns portais acadêmicos anunciam IPv6 inalcançável) e silencia o aviso do urllib3
+    sobre requisições sem verificação TLS, pois cada fallback é registrado no log de auditoria.
+    """
+    urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+
+def descrever_excecao(exc: BaseException) -> str:
+    """Inclui o tipo da exceção na mensagem para permitir o diagnóstico E03 x E07 no relatório."""
+    return f"{type(exc).__name__}: {exc}"
+
 
 def sanitizar_detalhe(texto: Any) -> str:
-    """Remove quebras de linha, mascara tokens e resume telas anti-bot/Next.js."""
+    """Remove quebras de linha, mascara tokens e e-mails (LGPD) e resume telas anti-bot/Next.js."""
     limpo = re.sub(r"\s+", " ", str(texto or "")).strip()
-    limpo = re.sub(r"(api_key|x-api-key)=([^&\s]+)", r"\1=***", limpo, flags=re.IGNORECASE)
-    limpo = re.sub(r"(Bearer)\s+[^\s]+", r"\1 ***", limpo, flags=re.IGNORECASE)
+    limpo = _RE_PARAM_SENSIVEL.sub(r"\1=***", limpo)
+    limpo = _RE_BEARER.sub(r"\1 ***", limpo)
+    limpo = _RE_EMAIL.sub("***@***", limpo)
     low = limpo.lower()
-    if any(k in low for k in ("establishing a secure connection", "anubis", "not a bot", "just a moment", "cloudflare")):
+    if any(k in low for k in MARCADORES_ANTIBOT):
         return "Proteção anti-bot (Cloudflare/Anubis) ativa na plataforma; artigos indexados via OpenAlex/Crossref/DOAJ"
     if "<!doctype html" in low and "next-head" in low:
         return "Portal web migrado para Next.js (API antiga descontinuada); cobertura mantida via BDTD e Oasisbr"
     return limpo[:160]
 
 
+def _contem(detalhes: Iterable[str], gatilhos: Tuple[str, ...]) -> bool:
+    return any(g in det for det in detalhes for g in gatilhos)
+
+
 class ResilienceManager:
     """Controla rate limit, circuit breaker, buffer por query e relatório final de auditoria."""
 
-    def __init__(self, log_path: Optional[Path] = None, agrupar_por_query: bool = False, log_mode: str = "a"):
+    def __init__(
+        self,
+        log_path: Optional[Path] = None,
+        agrupar_por_query: bool = False,
+        log_mode: str = "a",
+        permitir_fallback_tls: bool = True,
+    ):
         self._lock_global = threading.Lock()
         self._lock_console = threading.Lock()
         self._api_locks: Dict[str, threading.Lock] = defaultdict(threading.Lock)
@@ -41,25 +117,52 @@ class ResilienceManager:
         self._cache_queries: Dict[str, Set[str]] = defaultdict(set)
         self.falhas_consecutivas: Dict[str, int] = defaultdict(int)
         self.apis_desativadas: Set[str] = set()
-        self.openalex_fallback_sem_chave: bool = False
         self.scielo_oai_ja_coletado: bool = False
+        self.permitir_fallback_tls: bool = permitir_fallback_tls
+        self.fallbacks_tls_por_host: Dict[str, int] = defaultdict(int)
 
         self.agrupar_por_query: bool = agrupar_por_query
         self.contagem_ok_por_api: Dict[str, int] = defaultdict(int)
         self.erros_por_api: Dict[str, List[str]] = defaultdict(list)
+        # (api, código HTTP exato, detalhe sanitizado em minúsculas) de cada falha/aviso da sessão
+        self._ocorrencias: List[Tuple[str, str, str]] = []
         self._buffer_sucessos: List[Tuple[str, str]] = []
         self._buffer_erros: List[Tuple[str, str, str]] = []
 
-        self.audit_logger = logging.getLogger(f"AuditoriaAPIs_{id(self)}")
+        # Nome sequencial: nunca é reaproveitado entre instâncias (id() pode ser), evitando que uma
+        # execução nova herde o FileHandler de uma anterior e escreva no log errado.
+        self.audit_logger = logging.getLogger(f"metasearch.auditoria.{next(_SEQ_LOGGER)}")
         self.audit_logger.setLevel(logging.INFO)
         self.audit_logger.propagate = False
+        for antigo in list(self.audit_logger.handlers):  # defensivo (ex.: módulo recarregado)
+            self.audit_logger.removeHandler(antigo)
+            antigo.close()
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            handler = logging.FileHandler(log_path, mode=log_mode, encoding="utf-8")
+            handler: logging.Handler = logging.FileHandler(log_path, mode=log_mode, encoding="utf-8")
             handler.setFormatter(
                 logging.Formatter("%(asctime)s | %(levelname)-7s | %(message)s", "%Y-%m-%d %H:%M:%S")
             )
-            self.audit_logger.addHandler(handler)
+        else:
+            handler = logging.NullHandler()
+        self.audit_logger.addHandler(handler)
+
+    def fechar(self) -> None:
+        """Fecha e desanexa os handlers do log de auditoria (libera o arquivo, inclusive no Windows)."""
+        for handler in list(self.audit_logger.handlers):
+            self.audit_logger.removeHandler(handler)
+            handler.close()
+
+    def __enter__(self) -> "ResilienceManager":
+        return self
+
+    def __exit__(
+        self,
+        exc_type: Optional[Type[BaseException]],
+        exc: Optional[BaseException],
+        tb: Optional[TracebackType],
+    ) -> None:
+        self.fechar()
 
     def deve_executar_api(self, nome_api: str) -> bool:
         with self._lock_global:
@@ -88,6 +191,18 @@ class ResilienceManager:
             time.sleep(espera)
         with self._lock_global:
             self._ultimo_disparo[nome_api] = time.monotonic()
+
+    def registrar_fallback_tls(self, url: str) -> None:
+        """Registra que a verificação de certificado foi desativada para um host (sem query string)."""
+        host = urlsplit(url).hostname or "host-desconhecido"
+        with self._lock_global:
+            self.fallbacks_tls_por_host[host] += 1
+            primeira_vez = self.fallbacks_tls_por_host[host] == 1
+            if primeira_vez:
+                self.audit_logger.warning(
+                    f"TLS SEM VERIFICACAO: certificado de '{host}' nao pode ser validado; "
+                    "requisicao repetida sem verificar o certificado (desative com PERMITIR_FALLBACK_TLS=0)."
+                )
 
     def iniciar_bloco_query(self) -> None:
         with self._lock_global:
@@ -143,13 +258,7 @@ class ResilienceManager:
         except (ValueError, TypeError):
             codigo_num = None
 
-        eh_antibot_html = (
-            "not a bot" in info_low
-            or "anubis" in info_low
-            or "establishing a secure connection" in info_low
-            or "just a moment" in info_low
-            or "cloudflare" in info_low
-        )
+        eh_antibot_html = any(k in info_low for k in MARCADORES_ANTIBOT)
         if codigo_num in (200, 202) and (
             eh_antibot_html
             or "<!doctype html" in info_low
@@ -170,7 +279,7 @@ class ResilienceManager:
                 if nome_api not in self.apis_desativadas:
                     self.apis_desativadas.add(nome_api)
                     self.audit_logger.warning(
-                        f"CIRCUIT BREAKER: {nome_api} desativada temporariamente (HTTP: {status_http})."
+                        f"CIRCUIT BREAKER: {nome_api} desativada ate o fim desta execucao (HTTP: {status_http})."
                     )
 
     def registrar_log(
@@ -190,7 +299,7 @@ class ResilienceManager:
         tempo_val = 0.0 if status != "SUCESSO" else float(elapsed)
         ok_col = f"{ok_val:02d}"
         msg = (
-            f"API: {api_nome:<20} | STATUS: {status:<8} | HTTP: {str(http_code):<11} | "
+            f"API: {api_nome:<20} | STATUS: {status:<8} | HTTP: {http_code!s:<11} | "
             f"OK: {ok_col:<3} | TEMPO: {tempo_val:>6.2f}s | "
             f"QUERY: {q_col:<38} | INFO: {detalhe_limpo}"
         )
@@ -199,58 +308,59 @@ class ResilienceManager:
                 self.contagem_ok_por_api[api_nome] += int(qtd_aprovados)
             else:
                 self.erros_por_api[api_nome].append(f"[{status} HTTP {http_code}] {detalhe_limpo}")
+                self._ocorrencias.append((api_nome, str(http_code).strip(), detalhe_limpo.lower()))
 
             if self.agrupar_por_query and not query.startswith("OAI_PMH:"):
                 if status == "SUCESSO":
                     self._buffer_sucessos.append((api_nome, msg))
                 else:
                     self._buffer_erros.append((api_nome, status, msg))
+            elif status == "SUCESSO":
+                self.audit_logger.info(msg)
+            elif status == "AVISO":
+                self.audit_logger.warning(msg)
             else:
-                if status == "SUCESSO":
-                    self.audit_logger.info(msg)
-                elif status == "AVISO":
-                    self.audit_logger.warning(msg)
-                else:
-                    self.audit_logger.error(msg)
+                self.audit_logger.error(msg)
 
         if not query.startswith("OAI_PMH:"):
             self.registrar_resultado_api(api_nome, http_code, detalhe_limpo)
 
     def _gerar_diagnosticos_spec(
         self,
-        erros_itens: List[Tuple[str, List[str]]],
         cb_off: List[str],
         total_bruto: int,
         houve_execucao: bool,
     ) -> List[str]:
-        """Mapeia falhas da sessao para a taxonomia E01..E08 de docs/specs/project_spec.md."""
+        """Mapeia as ocorrências da sessão para a taxonomia E01..E08 de docs/specs/project_spec.md."""
+        codigos = {http for _, http, _ in self._ocorrencias}
+        detalhes = [det for _, _, det in self._ocorrencias]
         dicas: List[str] = []
-        texto_erros = " ".join(err.lower() for _, lista in erros_itens for err in lista)
-        if any(k in texto_erros for k in ("403", "401", "anti-bot", "cloudflare", "anubis", "next.js")):
+        if codigos & {"401", "403"} or _contem(detalhes, _GATILHOS_E01):
             dicas.append(
                 "[E01 - BLOQUEIO/ANTI-BOT] Portal com protecao anti-bot ou acesso restrito; use fontes abertas redundantes (OpenAlex/Crossref/DOAJ)."
             )
-        if "429" in texto_erros:
+        if "429" in codigos or _contem(detalhes, _GATILHOS_E02):
             dicas.append(
                 "[E02 - RATE LIMIT HTTP 429] Limite de requisicoes atingido; aguarde alguns minutos ou aumente 'delays' em config.py."
             )
-        if any(k in texto_erros for k in ("timeout", "ssl", "connection", "excecao", "err")):
+        erro_servidor = any(len(c) == 3 and c.isdigit() and c.startswith("5") for c in codigos)
+        if erro_servidor or _contem(detalhes, _GATILHOS_E03):
             dicas.append(
                 "[E03 - INSTABILIDADE DE REDE/TIMEOUT] Queda ou lentidao no servidor remoto; voce pode reexecutar com '--retomar'."
             )
-        if any(k in texto_erros for k in ("400", "414", "422")):
+        if codigos & {"400", "414", "422"}:
             dicas.append(
                 "[E04 - SINTAXE/TAMANHO DE QUERY] Expressao longa ou operador nao aceito; ajuste no passo de Pre-Visualizacao por Indexador."
             )
-        if "404" in texto_erros:
+        if "404" in codigos:
             dicas.append(
                 "[E05 - ENDPOINT INDISPONIVEL] Rota de API alterada na origem; utilize conector alternativo do grupo."
             )
-        if "identify falhou" in texto_erros:
+        if _contem(detalhes, _GATILHOS_E06):
             dicas.append(
                 "[E06 - OAI-PMH INACESSIVEL] Repositorio nao respondeu ao 'Identify'; o motor abortou 'ListRecords' para evitar travamento."
             )
-        if any(k in texto_erros for k in ("json", "xml", "parseerror", "decode", "syntaxerror", "thread_exc")):
+        if "THREAD_EXC" in codigos or _contem(detalhes, _GATILHOS_E07):
             dicas.append(
                 "[E07 - FALHA DE PARSING XML/JSON] Resposta inesperada da fonte isolada sem travar o motor; inspecione o campo INFO no log."
             )
@@ -258,7 +368,12 @@ class ResilienceManager:
             dicas.append(
                 f"[CIRCUIT BREAKER ATIVO] Base(s) pausada(s) apos falhas seguidas ({', '.join(cb_off)}) para proteger o tempo da busca."
             )
-        if total_bruto == 0 and houve_execucao and not erros_itens:
+        if self.fallbacks_tls_por_host:
+            hosts = ", ".join(sorted(self.fallbacks_tls_por_host))
+            dicas.append(
+                f"[TLS SEM VERIFICACAO] Certificado invalido em: {hosts}; os dados vieram sem verificacao TLS (use PERMITIR_FALLBACK_TLS=0 para bloquear)."
+            )
+        if total_bruto == 0 and houve_execucao and not self._ocorrencias:
             dicas.append(
                 "[E08 - ZERO RESULTADOS COM HTTP 200] As APIs responderam, mas nada casou; reduza blocos AND ou ative a lista em Ingles."
             )
@@ -299,8 +414,9 @@ class ResilienceManager:
                     )
             else:
                 self.audit_logger.info("  Nenhum erro ou aviso registrado nesta execucao!")
+            for host, qtd in sorted(self.fallbacks_tls_por_host.items()):
+                self.audit_logger.warning(f"  - TLS sem verificacao em {host:<26}: {qtd:02d} requisicao(oes)")
             diagnosticos = self._gerar_diagnosticos_spec(
-                erros_itens=erros_itens,
                 cb_off=cb_off,
                 total_bruto=total_bruto,
                 houve_execucao=bool(itens),
@@ -317,27 +433,40 @@ class ResilienceManager:
 
 def requisicao_resiliente(
     url: str,
-    params: Optional[Dict[str, Any]] = None,
-    headers: Optional[Dict[str, Any]] = None,
-    timeout: Tuple[int, int] = (12, 35),
+    params: Optional[Mapping[str, Any]] = None,
+    headers: Optional[Mapping[str, Any]] = None,
+    timeout: Tuple[float, float] = (12, 35),
+    resilience: Optional[ResilienceManager] = None,
 ) -> requests.Response:
-    """Executa GET com fallback SSL controlado e 1 retentativa em timeout/queda transitória."""
-    ultimo_erro: Optional[Exception] = None
-    for tentativa in range(2):
-        try:
-            try:
-                return requests.get(url, params=params, headers=headers, timeout=timeout, verify=True)
-            except requests.exceptions.SSLError:
-                return requests.get(url, params=params, headers=headers, timeout=timeout, verify=False)
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-            ultimo_erro = exc
-            if tentativa == 0:
-                time.sleep(1.2)
-                continue
-            raise
-    assert ultimo_erro is not None
-    raise ultimo_erro
+    """
+    Executa GET com 1 retentativa em timeout/queda transitória.
 
+    Se o certificado TLS do servidor for inválido, repete sem verificação apenas quando permitido
+    (`resilience.permitir_fallback_tls`, padrão True) e registra o host no log de auditoria.
+    """
+    permitir_fallback = resilience.permitir_fallback_tls if resilience is not None else True
+
+    def _get(verificar_tls: bool) -> requests.Response:
+        return requests.get(url, params=params, headers=headers, timeout=timeout, verify=verificar_tls)
+
+    def _get_com_fallback_tls() -> requests.Response:
+        try:
+            return _get(True)
+        except requests.exceptions.SSLError:
+            if not permitir_fallback:
+                raise
+            if resilience is not None:
+                resilience.registrar_fallback_tls(url)
+            return _get(False)
+
+    try:
+        return _get_com_fallback_tls()
+    except requests.exceptions.SSLError:
+        # SSLError herda de ConnectionError, mas repetir não resolve certificado inválido.
+        raise
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+        time.sleep(1.2)
+        return _get_com_fallback_tls()
 
 
 def verificar_conexao_internet(timeout: float = 3.0) -> Tuple[bool, str]:
@@ -348,9 +477,9 @@ def verificar_conexao_internet(timeout: float = 3.0) -> Tuple[bool, str]:
     )
     for nome, url in alvos:
         try:
-            resp = requests.get(url, timeout=timeout)
+            resp = requests.get(url, timeout=timeout, headers={"User-Agent": USER_AGENT_PADRAO})
             if resp.status_code < 500:
                 return True, f"Conexão ativa ({nome} acessível)"
-        except Exception:
+        except Exception:  # noqa: BLE001 - sonda de conectividade: qualquer falha significa "offline"
             continue
     return False, "Sem conexão com a internet ou APIs inacessíveis no momento"

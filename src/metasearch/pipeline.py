@@ -10,7 +10,7 @@ from metasearch.config import Settings
 from metasearch.connectors import CONECTORES_DISPONIVEIS, resolver_conectores
 from metasearch.connectors.oai_pmh import coletar_lote_oai_pmh_paralelo
 from metasearch.loaders import DomainProfile, OaiEndpoint, QueryItem
-from metasearch.resilience import ResilienceManager
+from metasearch.resilience import ResilienceManager, descrever_excecao
 from metasearch.storage import (
     carregar_dataframe_consolidado,
     exportar_resultados,
@@ -203,8 +203,10 @@ def _executar_api_thread(
                 item_q.termos_chave,
             )
             return cod_api, (novos or [])
-        except Exception as exc:
-            resilience.registrar_log("ERRO", api_id, item_q.query_canonica, "THREAD_EXC", 0, str(exc), 0.0)
+        except Exception as exc:  # noqa: BLE001 - isola a falha de uma base sem derrubar as demais
+            resilience.registrar_log(
+                "ERRO", api_id, item_q.query_canonica, "THREAD_EXC", 0, descrever_excecao(exc), 0.0
+            )
             return cod_api, []
 
 
@@ -227,7 +229,24 @@ def executar_pipeline(
         log_path=settings.log_path,
         agrupar_por_query=True,
         log_mode="w" if limpar_antes else "a",
+        permitir_fallback_tls=settings.permitir_fallback_tls,
     )
+    with resilience:
+        return _executar_pipeline_com_auditoria(
+            queries, settings, prof, resilience, oai_endpoints, apis_selecionadas, bloco, t_pipeline_inicio
+        )
+
+
+def _executar_pipeline_com_auditoria(
+    queries: List[QueryItem],
+    settings: Settings,
+    prof: DomainProfile,
+    resilience: ResilienceManager,
+    oai_endpoints: Optional[List[OaiEndpoint]],
+    apis_selecionadas: Optional[List[str]],
+    bloco: str,
+    t_pipeline_inicio: float,
+) -> pd.DataFrame:
     inicializar_checkpoint_db(settings.db_path)
 
     nomes_apis = resolver_conectores(apis_selecionadas, bloco=bloco)

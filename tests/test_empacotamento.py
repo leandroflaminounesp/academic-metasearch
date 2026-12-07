@@ -1,0 +1,67 @@
+"""Empacotamento, versão única, CLI instalável e guarda de rede da suíte (offline)."""
+
+from pathlib import Path
+import re
+import socket
+import tomllib
+
+import pytest
+import requests
+
+import metasearch
+from metasearch import cli
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def _pyproject() -> dict:
+    return tomllib.loads((RAIZ / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def _nome_pacote(requisito: str) -> str:
+    return re.split(r"[<>=!~\[; ]", requisito, maxsplit=1)[0].strip().lower()
+
+
+def test_versao_tem_fonte_unica_no_pacote():
+    projeto = _pyproject()
+    assert "version" in projeto["project"]["dynamic"]
+    assert projeto["tool"]["setuptools"]["dynamic"]["version"]["attr"] == "metasearch.__version__"
+
+    manifest = (RAIZ / "manifest.yaml").read_text(encoding="utf-8")
+    versao_manifest = re.search(r'^\s*version:\s*"([^"]+)"', manifest, re.MULTILINE)
+    assert versao_manifest is not None
+    assert versao_manifest.group(1) == metasearch.__version__
+
+
+def test_dependencias_do_pyproject_e_requirements_estao_alinhadas():
+    runtime = {_nome_pacote(d) for d in _pyproject()["project"]["dependencies"]}
+    linhas = (RAIZ / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    requirements = {_nome_pacote(linha) for linha in linhas if linha.strip() and not linha.startswith("#")}
+    assert runtime <= requirements
+    assert requirements - runtime <= {"pytest"}  # requirements.txt também instala o executor de testes
+
+
+def test_comando_instalavel_aponta_para_a_cli():
+    assert _pyproject()["project"]["scripts"]["academic-metasearch"] == "metasearch.cli:main"
+    assert callable(cli.main)
+
+
+def test_cli_aceita_argumentos_explicitos(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "configurar_rede_padrao", lambda: None)
+    destino = tmp_path / "estudo.txt"
+    assert cli.main(["--gerar-txt", str(destino)]) == 0
+    assert destino.exists()
+    assert "Modelo gerado com sucesso" in capsys.readouterr().out
+
+
+def test_cli_sem_argumentos_abre_o_modo_interativo(monkeypatch):
+    monkeypatch.setattr(cli, "configurar_rede_padrao", lambda: None)
+    monkeypatch.setattr(cli, "executar_modo_interativo", lambda: 7)
+    assert cli.main([]) == 7
+
+
+def test_guarda_da_suite_bloqueia_rede_real():
+    with pytest.raises(RuntimeError, match="rede real"):
+        socket.create_connection(("api.openalex.org", 443), timeout=1)
+    with pytest.raises(RuntimeError, match="rede real"):
+        requests.get("https://api.crossref.org/works", timeout=1)

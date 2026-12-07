@@ -1,10 +1,33 @@
 from typing import Any, Dict, List
-import time
 
 from metasearch.config import Settings
+from metasearch.connectors.base import FonteRest, RegistroBruto, consultar_fonte_rest
 from metasearch.loaders import DomainProfile
-from metasearch.resilience import ResilienceManager, requisicao_resiliente
-from metasearch.scoring import avaliar_e_formatar_registro
+from metasearch.resilience import ResilienceManager
+
+_CAMPOS = ["id", "title", "authors", "publicationDates", "urls", "summary", "institutions"]
+
+
+def _autores_vufind(authors_dict: Any) -> str:
+    autores_lista: List[str] = []
+    if isinstance(authors_dict, dict):
+        for role in ("primary", "secondary", "corporate"):
+            role_data = authors_dict.get(role, {})
+            if isinstance(role_data, dict):
+                autores_lista.extend(list(role_data.keys()))
+    return "; ".join(autores_lista)
+
+
+def _link_vufind(rec: Dict[str, Any], base_record_url: str) -> str:
+    urls = rec.get("urls") or []
+    link = (
+        urls[0].get("url", "")
+        if (urls and isinstance(urls[0], dict))
+        else (urls[0] if urls and isinstance(urls[0], str) else "")
+    )
+    if not link and rec.get("id"):
+        link = f"{base_record_url.rstrip('/')}/{rec['id']}"
+    return link
 
 
 def consultar_vufind(
@@ -20,57 +43,30 @@ def consultar_vufind(
     termos_query: List[str],
     limit: int = 15,
 ) -> List[Dict[str, Any]]:
-    if not resilience.deve_executar_api(nome_api):
-        return []
-    resilience.respeitar_rate_limit(nome_api, settings.delays.get(delay_key, 1.0))
+    """Consulta genérica à API REST do VuFind (BDTD, Oasisbr, LA Referencia e BrCris)."""
 
-    resultados: List[Dict[str, Any]] = []
-    t0 = time.time()
-    params = {
-        "lookfor": query,
-        "type": "AllFields",
-        "limit": limit,
-        "field[]": ["id", "title", "authors", "publicationDates", "urls", "summary", "institutions"],
-    }
-    headers = {"User-Agent": settings.user_agent}
-    try:
-        resp = requisicao_resiliente(url, params=params, headers=headers, timeout=settings.timeout_padrao)
-        if resp.status_code == 200 and "application/json" in resp.headers.get("Content-Type", "").lower():
-            records = resp.json().get("records", [])
-            for rec in records:
-                titulo = rec.get("title") or ""
-                resumos = rec.get("summary") or []
-                resumo = " ".join(resumos) if isinstance(resumos, list) else str(resumos)
-                authors_dict = rec.get("authors", {})
-                autores_lista: List[str] = []
-                if isinstance(authors_dict, dict):
-                    for role in ("primary", "secondary", "corporate"):
-                        role_data = authors_dict.get(role, {})
-                        if isinstance(role_data, dict):
-                            autores_lista.extend(list(role_data.keys()))
-                autores_str = "; ".join(autores_lista)
-                datas = rec.get("publicationDates") or []
-                ano = datas[0] if datas else ""
-                urls = rec.get("urls") or []
-                link = (
-                    urls[0].get("url", "")
-                    if (urls and isinstance(urls[0], dict))
-                    else (urls[0] if urls and isinstance(urls[0], str) else "")
-                )
-                if not link and rec.get("id"):
-                    link = f"{base_record_url.rstrip('/')}/{rec['id']}"
-                insts = rec.get("institutions") or []
-                local = f"{nome_fonte} ({insts[0]})" if insts else nome_fonte
-                resultados.extend(
-                    avaliar_e_formatar_registro(
-                        titulo, resumo, autores_str, local, ano, link,
-                        fonte_api=nome_api, termos_query=termos_query,
-                        profile=profile, score_minimo=settings.score_minimo,
-                    )
-                )
-            resilience.registrar_log("SUCESSO", nome_api, query, resp.status_code, len(resultados), f"Brutos={len(records)}", time.time() - t0)
-        else:
-            resilience.registrar_log("AVISO", nome_api, query, resp.status_code, 0, resp.text[:100], time.time() - t0)
-    except Exception as exc:
-        resilience.registrar_log("ERRO", nome_api, query, "EXCECAO", 0, str(exc), time.time() - t0)
-    return resultados
+    def mapear(rec: Dict[str, Any]) -> RegistroBruto:
+        resumos = rec.get("summary") or []
+        datas = rec.get("publicationDates") or []
+        insts = rec.get("institutions") or []
+        return RegistroBruto(
+            titulo=rec.get("title") or "",
+            resumo=" ".join(resumos) if isinstance(resumos, list) else str(resumos),
+            autores=_autores_vufind(rec.get("authors", {})),
+            local=f"{nome_fonte} ({insts[0]})" if insts else nome_fonte,
+            ano=datas[0] if datas else "",
+            url=_link_vufind(rec, base_record_url),
+        )
+
+    fonte = FonteRest(
+        nome_api=nome_api,
+        url=url,
+        delay_key=delay_key,
+        delay_padrao=1.0,
+        extrair_itens=lambda dados: dados.get("records", []),
+        mapear_item=mapear,
+        exigir_json=True,
+        nivel_falha_http="AVISO",
+    )
+    params = {"lookfor": query, "type": "AllFields", "limit": limit, "field[]": _CAMPOS}
+    return consultar_fonte_rest(fonte, query, settings, resilience, profile, termos_query, params)

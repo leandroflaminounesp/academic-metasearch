@@ -14,7 +14,7 @@ Este arquivo define as regras de arquitetura, escopo, segurança e qualidade par
 1. Apenas fontes **100% abertas, gratuitas e sem exigência de chave de API** (APIs REST abertas ou repositórios `OAI-PMH`).
 2. Não acoplar listas temáticas fixas dentro de `src/metasearch/`.
 3. Manter contratos de entrada e saída alinhados com `docs/specs/project_spec.md`.
-4. Preservar a modularidade (`config`, `loaders`, `resilience`, `scoring`, `storage`, `connectors`, `translator`, `query_builder`, `query_adapter`, `pipeline`, `interactive`).
+4. Preservar a modularidade (`config`, `loaders`, `resilience`, `scoring`, `storage`, `connectors`, `translator`, `query_builder`, `query_adapter`, `pipeline`, `interactive`, `cli`).
 
 ## 3. Segurança, Privacidade e Ética (LGPD)
 
@@ -44,3 +44,9 @@ Para tarefas recorrentes, o repositório versiona dois conjuntos complementares 
 2. `resilience-and-audit-guard` — Detecção anti-bot HTML, sanitização LGPD e diagnóstico `E01–E08` em `auditoria_apis.log`.
 3. `offline-qa-and-spec-sync` — Conferência de coerência entre código, Spec, `manifest.yaml`, `README.md` e `pytest -v`.
 4. `research-search-modes` — Apoio metodológico aos modos de busca (Focalizado, Híbrido PT+EN e Completo) e leitura pós-busca.
+
+## 6. Autoria e Histórico do Repositório
+
+1. **Autoria única do mantenedor:** todo commit é registrado como `leandroflaminounesp <334751280+leandroflaminounesp@users.noreply.github.com>` (autor e committer), sem linhas `Co-Authored-By`, links de sessão ou assinaturas de ferramentas na mensagem. O mesmo vale para títulos e descrições de pull requests.
+2. **Documentação só do projeto:** mudanças aparecem apenas como o estado atual do projeto em `README.md`, Spec, `manifest.yaml`, guias e skills. Não criar relatórios de auditoria, históricos de alterações por ferramenta nem textos sobre quem fez a alteração.
+3. **Branches de trabalho são temporários:** depois de integrados à `master`, o branch remoto é apagado.

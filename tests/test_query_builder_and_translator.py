@@ -45,12 +45,16 @@ def test_scoring_ignora_acentos_na_comparacao():
 @patch("metasearch.translator.requests.get")
 def test_tradutor_multi_provedor_com_fallback(mock_get):
     falha = MagicMock(status_code=500, json=lambda: {})
-    sucesso_google = MagicMock(status_code=200, json=lambda: [[["defense industry", "indústria de defesa"]]])
-    mock_get.side_effect = [falha, sucesso_google]
+    sucesso_wiki = MagicMock(
+        status_code=200,
+        json=lambda: {"query": {"pages": {"1": {"title": "Indústria de defesa", "langlinks": [{"*": "Defense industry"}]}}}},
+    )
+    mock_get.side_effect = [falha, sucesso_wiki]
 
     trad, prov = traduzir_pt_para_en("indústria de defesa")
-    assert trad == "defense industry"
-    assert prov == "GoogleTranslate"
+    assert trad == "Defense industry"
+    assert prov == "WikipediaConceito"
+    assert "mymemory" in mock_get.call_args_list[0].args[0]
 
     mock_get.side_effect = RuntimeError("Sem rede")
     trad_off, prov_off = traduzir_pt_para_en("inovação")
@@ -199,15 +203,14 @@ def test_traducao_cientifica_comparativa_wikipedia_e_preserva_sigla(mock_get):
             }
         },
     )
-    resp_google = MagicMock(status_code=200, json=lambda: [[["defense industrial base", "base industrial de defesa"]]])
-    resp_lingva = MagicMock(status_code=200, json=lambda: {"translation": "defence industrial base"})
     resp_mymem = MagicMock(status_code=200, json=lambda: {"responseData": {"translatedText": "industrial defense base"}})
-    mock_get.side_effect = [resp_wiki, resp_google, resp_lingva, resp_mymem]
+    mock_get.side_effect = [resp_wiki, resp_mymem]
 
     opcoes = sugerir_traducoes_cientificas("base industrial de defesa (BID)")
-    assert opcoes[0] == ("Defense industrial base (BID)", "WikipediaConceito")
-    assert any(t == "defence industrial base (BID)" and p == "Lingva" for t, p in opcoes)
-    assert any(t == "industrial defense base (BID)" and p == "MyMemory" for t, p in opcoes)
+    assert opcoes == [
+        ("Defense industrial base (BID)", "WikipediaConceito"),
+        ("industrial defense base (BID)", "MyMemory"),
+    ]
 
 
 def test_query_builder_renderiza_variacoes_pt_unidas_com_or():
